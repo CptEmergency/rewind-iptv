@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite3*
+source.json
+demo.mp4
+Start Rewind.desktop
+.windows-downloads/
+rewind-iptv-windows.zip
+.setup-downloads/
+.setup-runtime-*/
+.previous-runtime-*/
+runtime/
+/Rewind-IPTV-Windows-Setup.zip

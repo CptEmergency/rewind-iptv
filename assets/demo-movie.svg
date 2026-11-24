@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
+ <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#183c47"/><stop offset="1" stop-color="#070f1c"/></linearGradient></defs>
+ <rect width="400" height="600" fill="url(#sky)"/>
+ <circle cx="290" cy="220" r="72" fill="#e7bc85"/>
+ <path d="M0 325 140 195 280 395 400 270V600H0Z" fill="#32696c"/>
+ <path d="M0 420 160 310 300 465 400 370V600H0Z" fill="#173842"/>
+ <text x="32" y="60" font-family="sans-serif" font-size="18" fill="#a9eb8d" letter-spacing="4">REWIND CINEMA</text>
+ <text x="32" y="512" font-family="sans-serif" font-size="42" font-weight="bold" fill="white">MOVIE</text>
+ <text x="34" y="550" font-family="sans-serif" font-size="21" fill="#a9c7cb" letter-spacing="4">DEMO ARTWORK</text>
+</svg>
