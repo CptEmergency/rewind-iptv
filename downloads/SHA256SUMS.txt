@@ -1,2 +1,2 @@
-e0586d402622e4fa90dd642de841aa57195a6fb394408b953a7fbe069bd54225  Rewind-IPTV-Windows-Setup.zip
+1823656ccf8522c244ae6247bbca4fab2b4eaae5cafe85c3268a7125a71d25fb  Rewind-IPTV-Windows-Setup.zip
 7d61628cad0bb7f6d5eaa6623d324ac92c72441afaf7a4090652997be29c0908  rewind-iptv-0.6.0-linux.zip

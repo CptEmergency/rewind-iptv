@@ -23,7 +23,18 @@ accounts and guide history are retained. Windows playback still needs native
 verification. The PowerShell setup's extraction and checksum checks are tested
 on Linux.
 
+If you used GitHub's **Code → Download ZIP** instead, extract the whole source
+ZIP and run **Install Rewind.cmd** on Windows. The installer now downloads the
+runtime when it is missing; a separate Python installation is not required.
+Keep the extracted `rewind` and `assets` folders beside the installer.
+
 ## Start on Windows
+
+If you used GitHub's **Code -> Download ZIP**, extract the entire archive and
+run **Install Rewind.cmd** in the extracted repository folder. It downloads and
+checks the pinned runtime automatically when needed, then creates shortcuts.
+The [small installer](downloads/Rewind-IPTV-Windows-Setup.zip?raw=true) follows
+the same setup process. Internet access is needed for the first installation.
 
 Use the Windows x64 ZIP on Windows 10/11. Extract it completely and double-click
 **Install Rewind.cmd** to install for your user and create Desktop and Start menu

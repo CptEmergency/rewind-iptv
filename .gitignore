@@ -11,4 +11,5 @@ rewind-iptv-windows.zip
 .setup-runtime-*/
 .previous-runtime-*/
 runtime/
+bundle-manifest.json
 /Rewind-IPTV-Windows-Setup.zip

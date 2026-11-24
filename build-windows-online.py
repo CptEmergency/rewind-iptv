@@ -84,6 +84,8 @@ def build(full_bundle, output):
         (folder / 'Install Rewind.cmd').write_bytes(windows_text(INSTALLER))
         (folder / 'READ-ME-FIRST.txt').write_bytes(windows_text(README))
         (folder / 'windows-online-setup.ps1').write_bytes(windows_text((root / 'windows-online-setup.ps1').read_text()))
+        for name in ('README.md', 'README-WINDOWS.txt'):
+            (folder / name).write_bytes(windows_text((root / name).read_text()))
         subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi',
                         '-i', 'smptebars=size=640x360:rate=24', '-f', 'lavfi', '-i',
                         'sine=frequency=220:sample_rate=44100', '-t', '12', '-c:v', 'libx264',

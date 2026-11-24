@@ -60,6 +60,38 @@ function Expand-VerifiedPackage([string]$Archive, [string]$Destination, [string]
     } finally { $zip.Dispose() }
 }
 
+function New-SourceManifest([string]$Source, [string]$Runtime, $Lock) {
+    # GitHub's Code > Download ZIP contains source and the package lock, but
+    # has no prebuilt bundle manifest. Archive hashes already verify the
+    # runtime; record the exact source and unpacked runtime being installed.
+    $sourceBase = [IO.Path]::GetFullPath($Source).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    $runtimeBase = [IO.Path]::GetFullPath($Runtime).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    $hashes = [ordered]@{}
+    $required = @('windows-bootstrap.py', 'windows-shortcuts.ps1', 'README-WINDOWS.txt',
+                  'LICENSE', 'requirements.txt', 'requirements-windows.txt',
+                  'windows-runtime-lock.json', 'Start Rewind.cmd', 'Start Rewind.vbs',
+                  'Install Rewind.cmd', 'windows-online-setup.ps1')
+    foreach ($name in $required) {
+        $file = Join-Path $Source $name
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Extract the entire source ZIP. Missing: $name" }
+        $hashes[$name] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    foreach ($directory in @('rewind', 'assets')) {
+        $folder = Join-Path $Source $directory
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) { throw "Missing source folder: $directory" }
+        foreach ($file in Get-ChildItem -LiteralPath $folder -File) {
+            if ($file.Extension -notin @('.py', '.svg', '.ico', '.mp4')) { continue }
+            $name = $file.FullName.Substring($sourceBase.Length).Replace('\', '/')
+            $hashes[$name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+    }
+    foreach ($file in Get-ChildItem -LiteralPath $Runtime -Recurse -File) {
+        $name = 'runtime/' + $file.FullName.Substring($runtimeBase.Length).Replace('\', '/')
+        $hashes[$name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    return [pscustomobject]@{platform = 'Windows x64'; packages = $Lock; sha256 = [pscustomobject]$hashes}
+}
+
 $stage = $null
 try {
     if (-not [Environment]::Is64BitOperatingSystem -or
@@ -68,7 +100,11 @@ try {
     }
     $root = $PSScriptRoot
     $lock = Get-Content -LiteralPath (Join-Path $root 'windows-runtime-lock.json') -Raw | ConvertFrom-Json
-    $manifest = Get-Content -LiteralPath (Join-Path $root 'bundle-manifest.json') -Raw | ConvertFrom-Json
+    $manifestPath = Join-Path $root 'bundle-manifest.json'
+    $manifest = $null
+    if (Test-Path -LiteralPath $manifestPath) {
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    }
     $cache = Join-Path $root '.setup-downloads'
     [IO.Directory]::CreateDirectory($cache) | Out-Null
     $stage = Join-Path $root ('.setup-runtime-' + [Guid]::NewGuid().ToString('N'))
@@ -83,6 +119,12 @@ try {
     $versionParts = $lock.python.version.Split('.')
     $pthName = 'python' + $versionParts[0] + $versionParts[1] + '._pth'
     [IO.File]::WriteAllText((Join-Path $stage $pthName), ".`nLib`nDLLs`nLib/site-packages`nimport site`n", [Text.Encoding]::ASCII)
+    if ($null -eq $manifest) {
+        Write-Host 'Preparing the source ZIP for installation ...'
+        $manifest = New-SourceManifest $root $stage $lock
+        $json = $manifest | ConvertTo-Json -Depth 12
+        [IO.File]::WriteAllText($manifestPath, $json, (New-Object Text.UTF8Encoding($false)))
+    }
     Write-Host 'Verifying the application and runtime files ...'
     foreach ($entry in $manifest.sha256.PSObject.Properties) {
         if ($entry.Name.StartsWith('runtime/')) {

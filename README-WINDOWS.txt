@@ -1,8 +1,10 @@
 REWIND IPTV FOR WINDOWS — 0.6.0
 
 Windows 10/11, 64-bit Intel or AMD PC. ARM and 32-bit Windows are not targeted.
-Python, Qt and the FFmpeg playback libraries are included. You do not need
-to install Python, VLC or FFmpeg separately. No administrator access is needed.
+The full Windows bundle includes Python, Qt and the FFmpeg playback libraries.
+The small setup and GitHub source ZIP download them during installation.
+You do not need to install Python, VLC or FFmpeg separately. No administrator
+access is needed.
 The IANA timezone database is included for provider catch-up timezones.
 
 INSTALL
@@ -10,6 +12,11 @@ INSTALL
 2. Open the extracted rewind-iptv-windows folder.
 3. Double-click Install Rewind.cmd and wait for "Installation complete".
 4. Open Rewind IPTV from your Desktop or Start menu.
+
+The small online installer and GitHub's Code > Download ZIP also work:
+extract the entire ZIP and run Install Rewind.cmd. Missing runtime libraries
+are downloaded from the pinned official package sources and verified before
+installation. This first setup needs internet access and downloads about 130 MB.
 
 The installer copies the app to %LOCALAPPDATA%\Programs\RewindIPTV.
 You can delete the extracted download folder after installation succeeds.
