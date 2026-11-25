@@ -13,13 +13,14 @@ os.environ.setdefault("QT_AUDIO_BACKEND", "pulseaudio")
 os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 os.environ.setdefault("XDG_CACHE_HOME", "/tmp/rewind-test-cache")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from rewind.app import MainWindow
 from rewind.catalog import Title
 from rewind.core import Channel, Source
+from rewind.watch_history import WatchItem
 from tests.test_gui import FakeProvider
 
 
@@ -139,12 +140,86 @@ class LibraryAndMultiviewTests(unittest.TestCase):
         self.assertEqual(w.library.episode_list.count(), 1)
         w.library.episode_list.setCurrentRow(0)
         self.assertEqual(w.library.detail_plot.text(), "The series synopsis.")
+        title = w.library.selected_title
+        episode = w.library.selected_media()
         w.library.episode_play.click()
         self.wait(lambda: w.decoded_frames > 5)
         self.assertEqual(w.player.source().path(), "/series/demo/secret/501.mp4")
         self.assertEqual(w.playback_type, "episode")
         self.assertIn("S02 E01", w.heading.text())
         self.assertIn("/series/demo/secret/501.mp4", provider.paths)
+        w.player.setPosition(4300)
+        self.wait(lambda: w.player.position() >= 4300)
+        w.return_button.click()
+        w.navigation["history"].click()
+        episode_entry = w.history_view.selected_entry()
+        self.assertGreaterEqual(episode_entry.resume_ms, 4300)
+        w.history_view.resume.click()
+        self.wait(lambda: w.pages.currentWidget() == w.live_page and w.player.isSeekable())
+        self.wait(lambda: w.player.position() >= episode_entry.resume_ms, seconds=3)
+        w.player.setPosition(w.player.duration() - 500)
+        self.wait(lambda: w.player.mediaStatus() == QMediaPlayer.MediaStatus.EndOfMedia)
+        w.navigation["history"].click()
+        entry = w.history_view.selected_entry()
+        self.assertEqual(entry.item, WatchItem.from_title(title, episode))
+        self.assertTrue(entry.completed)
+        self.assertEqual(entry.resume_ms, 0)
+        self.assertEqual(w.history_view.resume.text(), "Play again")
+        self.assertIn("S02 E01", w.history_view.entries.item(0).text())
+        w.history_view.resume.click()
+        self.wait(lambda: w.pages.currentWidget() == w.live_page and w.player.position() > 200)
+        self.assertLess(w.player.position(), 3000)
+        self.assertEqual(w.player.source().path(), "/series/demo/secret/501.mp4")
+
+    def test_movie_resume_after_restart_and_start_over(self):
+        provider = self.connect_provider()
+        w = self.window
+        w.navigation["movies"].click()
+        self.wait(lambda: bool(w.library.titles))
+        w.library.select_title(w.library.title_list.item(0))
+        self.wait(lambda: not w.jobs)
+        movie = w.library.selected_title
+        w.library.open_button.click()
+        self.wait(lambda: w.player.isSeekable() and w.player.position() > 200)
+        # The first playback checkpoint must exist before the window closes.
+        entry = w.find_watch_entry(WatchItem.from_title(movie))
+        self.assertGreater(entry.position_ms, 0)
+        w.player.setPosition(6250)
+        self.wait(lambda: w.player.position() >= 6250)
+        w.playback_shortcut(w.toggle_pause)
+        self.wait(lambda: w.player.playbackState() == QMediaPlayer.PlaybackState.PausedState)
+        saved_position = w.player.position()
+        self.assertEqual(w.find_watch_entry(WatchItem.from_title(movie)).position_ms, saved_position)
+        w.close()
+        w.deleteLater()
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+        self.window = w = MainWindow(self.path)
+        w.show()
+        w.load_source(provider.source)
+        self.wait(lambda: w.source is not None and not w.jobs)
+        w.navigation["history"].click()
+        self.assertEqual(w.history_view.entries.count(), 1)
+        self.assertEqual(w.history_view.selected_entry().resume_ms, saved_position)
+        self.assertEqual(w.history_view.resume.text(), "Resume")
+        w.history_view.resume.click()
+        self.wait(lambda: w.pages.currentWidget() == w.live_page and w.player.isSeekable())
+        self.wait(lambda: w.player.position() >= saved_position and w.decoded_frames > 2, seconds=4)
+        self.assertLess(w.player.position(), saved_position + 1800)
+        self.assertEqual(w.player.source().path(), "/movie/demo/secret/201.mp4")
+
+        w.return_button.click()
+        self.assertEqual(w.history_view.entries.count(), 1)
+        w.navigation["movies"].click()
+        self.wait(lambda: bool(w.library.titles) and not w.jobs)
+        w.library.select_title(w.library.title_list.item(0))
+        self.wait(lambda: not w.jobs)
+        self.assertTrue(w.library.open_button.text().startswith("Resume at "))
+        self.assertTrue(w.library.restart.isVisible())
+        w.navigation["history"].click()
+        w.history_view.restart.click()
+        self.wait(lambda: w.pages.currentWidget() == w.live_page and w.player.position() > 200)
+        self.assertLess(w.player.position(), 3000)
 
     def test_large_library_is_paged_and_categories_filter_all_titles(self):
         w = self.window

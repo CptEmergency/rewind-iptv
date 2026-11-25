@@ -1,4 +1,4 @@
-REWIND IPTV SOURCE — 0.6.3
+REWIND IPTV SOURCE — 0.6.4
 
 Windows 10/11, 64-bit Intel or AMD PC. ARM and 32-bit Windows are not targeted.
 The full Windows bundle includes Python, Qt and the FFmpeg playback libraries.
@@ -52,6 +52,11 @@ and guide. Rewind remembers your choices. Reset layout restores the defaults.
 MOVIES AND SERIES
 Select a poster to see the synopsis, cast and rating supplied by your provider.
 Click Play movie, or pick a season and episode and then click Play episode.
+
+WATCH HISTORY
+Open Watch history to resume a movie or episode where you left off. Start over
+plays from the beginning. Completed videos are marked Watched. Rewind saves
+progress automatically on this device for the connected account.
 
 FEATURES
 Live TV, 72-hour catch-up guide, movies, series with seasons and episodes,

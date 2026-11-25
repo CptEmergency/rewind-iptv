@@ -14,7 +14,7 @@ accounts are included.
   downloads about 130 MB of verified Python and Qt packages from their official
   servers, then installs the app and creates shortcuts. No separate Python
   installation is needed. See **READ-ME-FIRST.txt** in the extracted folder.
-- [Linux app](downloads/rewind-iptv-0.6.3-linux.zip?raw=true): extract the ZIP,
+- [Linux app](downloads/rewind-iptv-0.6.4-linux.zip?raw=true): extract the ZIP,
   open the folder in a terminal and run `bash install.sh`.
 
 These builds include saved login, video-only full screen, catch-up, movies,
@@ -231,8 +231,22 @@ and stops playback. Choosing another section also stops the hidden player.
 Container extensions and episode ids come from the provider. When a movie's
 list entry omits its format, the app asks the movie-details endpoint before
 playing it. Proprietary formats and unsupported codecs still depend on Qt's
-FFmpeg backend. This version does not add offline downloads, watch-progress
-sync or automatic next-episode playback.
+FFmpeg backend.
+
+### Watch history and resume
+
+Open **Watch history** in the sidebar to find recently played movies and series
+episodes. Choose **Resume** to return to your saved position or **Start over** to
+begin again. The selected title and episode pages offer the same actions. When a
+video reaches the end, it is marked **Watched** and **Play again** starts it from
+the beginning.
+
+Rewind saves the position every five seconds during playback and when you pause,
+switch away, or close the app. The history belongs to the connected account and
+stays on the device in `watch-history.sqlite3` in the Rewind data folder. It
+records title and episode identifiers, progress and viewing dates. Resuming
+requires a stream that supports seeking and a title still available in the
+provider's library.
 
 ## Posters and channel logos
 

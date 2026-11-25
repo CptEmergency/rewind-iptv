@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from .artwork import placeholder, thumbnail
+from .watch_history import WatchItem, format_position
 
 
 def detail_label(text="", style=""):
@@ -19,7 +20,7 @@ def detail_label(text="", style=""):
 
 
 class LibraryWidget(QWidget):
-    play_requested = Signal(object)
+    play_requested = Signal(object, bool)
     title_selected = Signal(object)
     reload_requested = Signal()
     PAGE_SIZE = 100
@@ -27,9 +28,10 @@ class LibraryWidget(QWidget):
     TILE_SIZE = QSize(174, 282)
     COVER_SIZE = QSize(210, 315)
 
-    def __init__(self, parent=None, artwork=None):
+    def __init__(self, parent=None, artwork=None, watch_entry=None):
         super().__init__(parent)
         self.artwork = artwork
+        self.watch_entry = watch_entry
         self.cover_url = ""
         self.kind = "movies"
         self.titles, self.filtered, self.episodes = [], [], []
@@ -114,13 +116,17 @@ class LibraryWidget(QWidget):
         self.back_button.clicked.connect(self.show_gallery)
         actions.addWidget(self.back_button)
         actions.addStretch(1)
+        self.restart = QPushButton("Start over")
+        self.restart.clicked.connect(lambda: self.request_play(True))
+        self.restart.hide()
+        actions.addWidget(self.restart)
         self.open_button = QPushButton("Play movie")
         self.open_button.setObjectName("primary")
-        self.open_button.clicked.connect(self.play_movie)
+        self.open_button.clicked.connect(lambda: self.request_play(False))
         actions.addWidget(self.open_button)
         self.episode_play = QPushButton("Play episode")
         self.episode_play.setObjectName("primary")
-        self.episode_play.clicked.connect(self.play_episode)
+        self.episode_play.clicked.connect(lambda: self.request_play(False))
         actions.addWidget(self.episode_play)
         layout.addLayout(actions)
         self.detail_message = detail_label(style="muted")
@@ -158,7 +164,7 @@ class LibraryWidget(QWidget):
         self.episode_list = QListWidget()
         self.episode_list.setMinimumHeight(160)
         self.episode_list.currentItemChanged.connect(self.select_episode)
-        self.episode_list.itemDoubleClicked.connect(self.play_episode)
+        self.episode_list.itemDoubleClicked.connect(lambda _: self.request_play(False))
         episodes.addWidget(self.episode_list)
         self.episode_plot = detail_label(style="muted")
         episodes.addWidget(self.episode_plot)
@@ -242,6 +248,7 @@ class LibraryWidget(QWidget):
         self.detail_message.clear()
         self.set_episodes([])
         self.open_button.setEnabled(not self.selected_title.needs_info)
+        self.update_play_actions()
         self.display_metadata(self.selected_title)
         self.views.setCurrentWidget(self.details)
         self.detail_scroll.verticalScrollBar().setValue(0)
@@ -266,11 +273,31 @@ class LibraryWidget(QWidget):
         self.display_metadata(title)
         self.open_button.setEnabled(True)
         self.set_episodes(episodes)
+        self.update_play_actions()
         self.detail_message.setText("No episodes were returned for this series." if self.kind == "series" and not episodes else "")
 
-    def play_movie(self):
-        if self.selected_title and self.kind == "movies":
-            self.play_requested.emit(self.selected_title)
+    def selected_media(self):
+        if self.kind == "movies":
+            return self.selected_title
+        item = self.episode_list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+
+    def update_play_actions(self):
+        media = self.selected_media()
+        entry = None
+        if self.watch_entry and self.selected_title and media is not None:
+            episode = media if self.kind == "series" else None
+            entry = self.watch_entry(WatchItem.from_title(self.selected_title, episode))
+        button = self.open_button if self.kind == "movies" else self.episode_play
+        text = "Play movie" if self.kind == "movies" else "Play episode"
+        if entry and entry.resume_ms:
+            text = f"Resume at {format_position(entry.resume_ms)}"
+        button.setText(text)
+        self.restart.setVisible(bool(entry and entry.resume_ms and button.isEnabled()))
+
+    def request_play(self, restart):
+        if (media := self.selected_media()) is not None:
+            self.play_requested.emit(media, restart)
 
     def set_episodes(self, episodes):
         self.episodes = episodes
@@ -292,15 +319,13 @@ class LibraryWidget(QWidget):
                 item = QListWidgetItem(f"{episode.number:02d} · {episode.name}")
                 item.setData(Qt.ItemDataRole.UserRole, episode)
                 self.episode_list.addItem(item)
+        self.update_play_actions()
 
     def select_episode(self, item, _previous=None):
         self.episode_play.setEnabled(item is not None)
         episode = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         self.episode_plot.setText(episode.plot if episode else "")
-
-    def play_episode(self):
-        if item := self.episode_list.currentItem():
-            self.play_requested.emit(item.data(Qt.ItemDataRole.UserRole))
+        self.update_play_actions()
 
     def show_cover(self, pixmap):
         self.detail_cover.setPixmap(pixmap.scaled(self.COVER_SIZE, Qt.AspectRatioMode.KeepAspectRatio,

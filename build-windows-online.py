@@ -52,6 +52,7 @@ Use Layout to move the sidebar, playback controls or guide. Drag the
 dividers to resize the sidebar and programme guide.
 Select a movie or series poster to see its synopsis, cast, rating and
 playback options. The details come from your provider.
+Open Watch history to resume a movie or episode from your saved position.
 
 Application code matches the full Windows bundle. A compact offline demo
 video is included. Actual Windows playback and shortcut creation still

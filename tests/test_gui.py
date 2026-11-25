@@ -135,14 +135,28 @@ class FakeProvider:
                 if parts.path.startswith("/live/") or parts.path.startswith("/timeshift/"):
                     return self.send_bytes(fixture.ts.read_bytes(), "video/mp2t")
                 if parts.path.startswith(("/movie/", "/series/")):
-                    return self.send_bytes((directory / "demo.mp4").read_bytes(), "video/mp4")
+                    return self.send_bytes((directory / "demo.mp4").read_bytes(), "video/mp4", seekable=True)
                 self.send_error(404)
 
             def send_json(self, value, cookie=False):
                 self.send_bytes(json.dumps(value).encode(), "application/json", cookie=cookie)
 
-            def send_bytes(self, value, content_type, cookie=False):
-                self.send_response(200)
+            def send_bytes(self, value, content_type, cookie=False, seekable=False):
+                content_range = None
+                if seekable and (requested := self.headers.get("Range", "")).startswith("bytes="):
+                    first, last = requested[6:].split("-", 1)
+                    start = int(first)
+                    end = min(int(last), len(value) - 1) if last else len(value) - 1
+                    if start > end:
+                        self.send_error(416)
+                        return
+                    content_range = f"bytes {start}-{end}/{len(value)}"
+                    value = value[start:end + 1]
+                self.send_response(206 if content_range else 200)
+                if seekable:
+                    self.send_header("Accept-Ranges", "bytes")
+                if content_range:
+                    self.send_header("Content-Range", content_range)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(value)))
                 if cookie:

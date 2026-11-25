@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import datetime, time, timedelta
 from pathlib import Path
+from time import monotonic
 
 from PySide6.QtCore import QObject, QRunnable, QSettings, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
@@ -25,6 +27,8 @@ from .multiview import MultiviewWidget
 from .artwork import ArtworkCache, placeholder, thumbnail, visible_rows
 from .video import VideoWidget
 from .playback import StreamPlayer
+from .watch_history import PlaybackSession, WatchHistory, WatchItem, format_position
+from .watch_history_ui import WatchHistoryWidget
 
 
 STYLE = """
@@ -188,6 +192,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.directory = directory
         self.store = GuideStore(directory / "guide.sqlite3")
+        self.watch_history = WatchHistory(directory / "watch-history.sqlite3")
+        self.watch_session = None
+        self.history_request = 0
         self.layout_settings = QSettings(str(directory / "layout.ini"), QSettings.Format.IniFormat)
         self.source: Source | None = None
         self.connection_draft: Source | None = None
@@ -227,8 +234,12 @@ class MainWindow(QMainWindow):
         self.audio.setVolume(0.65)
         self.player.setAudioOutput(self.audio)
         self.player.setVideoOutput(self.video)
+        self.resume_timer = QTimer(self)
+        self.resume_timer.setSingleShot(True)
+        self.resume_timer.timeout.connect(self.apply_resume_position)
         self.player.positionChanged.connect(self.position_changed)
-        self.player.durationChanged.connect(lambda duration: self.seek.setRange(0, max(1, duration)))
+        self.player.durationChanged.connect(self.duration_changed)
+        self.player.mediaStatusChanged.connect(self.media_status_changed)
         self.player.playbackStateChanged.connect(self.playback_changed)
         self.player.stream_failed.connect(self.media_error)
         self.video.videoSink().videoFrameChanged.connect(self.frame_decoded)
@@ -264,6 +275,11 @@ class MainWindow(QMainWindow):
             button.clicked.connect(lambda checked=False, section=key: self.switch_section(section))
             navigation.addWidget(button, index // 2, index % 2)
             self.navigation[key] = button
+        history_button = QPushButton("Watch history")
+        history_button.setCheckable(True)
+        history_button.clicked.connect(lambda: self.switch_section("history"))
+        navigation.addWidget(history_button, 2, 0, 1, 2)
+        self.navigation["history"] = history_button
         side.addLayout(navigation)
         self.connect_button = QPushButton("＋  Connect source")
         self.connect_button.setObjectName("primary")
@@ -455,11 +471,14 @@ class MainWindow(QMainWindow):
         self.live_page = panels
         self.pages = QStackedWidget()
         self.pages.addWidget(panels)
-        self.library = LibraryWidget(artwork=self.artwork)
+        self.library = LibraryWidget(artwork=self.artwork, watch_entry=self.find_watch_entry)
         self.library.play_requested.connect(self.play_library_item)
         self.library.title_selected.connect(self.load_title_details)
         self.library.reload_requested.connect(lambda: self.load_library(force=True))
         self.pages.addWidget(self.library)
+        self.history_view = WatchHistoryWidget()
+        self.history_view.play_requested.connect(self.play_history_entry)
+        self.pages.addWidget(self.history_view)
         self.multiview = MultiviewWidget(artwork=self.artwork)
         self.multiview.add_button.clicked.connect(self.add_multiview_channel)
         self.multiview.status.connect(self.set_status)
@@ -576,8 +595,7 @@ class MainWindow(QMainWindow):
         self.remember_login = remember
         self.video.leave_fullscreen()
         self.multiview.stop_all()
-        self.player.stop()
-        self.player.setSource(QUrl())
+        self.stop_playback()
         self.last_connection_error = ""
         self.connect_button.setEnabled(False)
         self.connect_button.setText("Connecting…")
@@ -670,8 +688,7 @@ class MainWindow(QMainWindow):
 
     def install_source(self, source, channels):
         self.video.leave_fullscreen()
-        self.player.stop()
-        self.player.setSource(QUrl())
+        self.stop_playback()
         self.multiview.stop_all()
         self.source_epoch += 1
         self.library_cache.clear()
@@ -799,17 +816,21 @@ class MainWindow(QMainWindow):
                 self.switch_section("live")
             self.play(self.selected_channel.url, f"●  {self.selected_channel.name} · Live", archive=False)
 
-    def play(self, url, title, archive, kind=None):
+    def play(self, url, title, archive, kind=None, watch_item=None, resume_ms=0):
+        self.finish_watch_session()
         self.last_error = ""
-        self.last_play_request = (url, title, archive, kind)
+        self.last_play_request = (url, title, archive, kind, watch_item)
         self.is_archive = archive
         self.playback_type = kind or ("replay" if archive else "live")
         self.seek.setEnabled(archive)
         self.player.stop()
         self.player.setSource(QUrl(url))
-        self.player.play()
+        if watch_item and self.source:
+            self.watch_session = PlaybackSession(self.source.key, watch_item, resume_ms,
+                                                 duration_ms=self.player.duration())
         self.now_playing.setText(title)
         self.set_status("Opening stream…")
+        self.player.play()
 
     def toggle_pause(self):
         if self.active_section == "multiview":
@@ -818,8 +839,9 @@ class MainWindow(QMainWindow):
                 tile.player.pause() if tile.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState else tile.player.play()
             return
         if self.last_error and self.last_play_request:
-            url, title, archive, kind = self.last_play_request
-            self.play(url, title, archive, kind)
+            watch_item = self.last_play_request[-1]
+            entry = self.find_watch_entry(watch_item) if watch_item else None
+            self.play(*self.last_play_request, resume_ms=entry.resume_ms if entry else 0)
         elif self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
         elif not self.player.source().isEmpty():
@@ -831,17 +853,88 @@ class MainWindow(QMainWindow):
         self.pause.setText("Pause" if state == QMediaPlayer.PlaybackState.PlayingState else ("Retry" if self.last_error else "Play"))
         if state == QMediaPlayer.PlaybackState.PlayingState:
             self.set_status(f"Playing {self.playback_type} · Space to pause · F for fullscreen")
+        elif state == QMediaPlayer.PlaybackState.PausedState:
+            self.save_watch_progress()
 
     def position_changed(self, value):
         if not self.seek.isSliderDown():
             self.seek.setValue(value)
-        self.time_label.setText(f"{value // 60000:02d}:{value // 1000 % 60:02d}" if self.is_archive else "LIVE")
+        self.time_label.setText(format_position(value) if self.is_archive else "LIVE")
+        session = self.watch_session
+        if session and session.resume_ms:
+            # FFmpeg can report a duration and seekability while it is still
+            # loading. Wait for the playback clock before requesting the seek.
+            if value > 0 and self.player.isSeekable() and not self.resume_timer.isActive():
+                self.resume_timer.start(0)
+            return
+        if (session and not session.completed
+                and (value > 0 or (session.position_ms > 0 and self.player.playbackState() != QMediaPlayer.PlaybackState.StoppedState))):
+            session.position_ms = value
+            session.dirty = True
+            if monotonic() - session.saved_at >= 5:
+                self.save_watch_progress()
+
+    def duration_changed(self, duration):
+        self.seek.setRange(0, max(1, duration))
+        if self.watch_session and duration > 0:
+            self.watch_session.duration_ms = duration
+
+    def apply_resume_position(self):
+        session = self.watch_session
+        if session and session.resume_ms > 0 and self.player.isSeekable() and self.player.duration() > 0:
+            position, session.resume_ms = min(session.resume_ms, self.player.duration() - 1), 0
+            self.player.setPosition(position)
+
+    def media_status_changed(self, status):
+        session = self.watch_session
+        if (status == QMediaPlayer.MediaStatus.EndOfMedia and session
+                and not session.completed and not session.resume_ms and session.position_ms > 0):
+            session.completed = True
+            session.position_ms = max(session.position_ms, session.duration_ms)
+            session.dirty = True
+            self.save_watch_progress()
+        elif status == QMediaPlayer.MediaStatus.BufferedMedia and session and session.resume_ms and not self.player.isSeekable():
+            self.set_status("This stream does not support seeking. Your saved position is still in Watch history.")
+
+    def find_watch_entry(self, item):
+        if self.source is None:
+            return None
+        try:
+            return self.watch_history.find(self.source.key, item)
+        except sqlite3.Error:
+            self.set_status("Could not read saved watch progress.")
+            return None
+
+    def save_watch_progress(self):
+        session = self.watch_session
+        if session is None or not session.dirty:
+            return
+        session.saved_at = monotonic()
+        try:
+            self.watch_history.record(session)
+        except sqlite3.Error:
+            self.set_status("Could not save your watch position on this device.")
+        else:
+            session.dirty = False
+
+    def finish_watch_session(self):
+        self.resume_timer.stop()
+        self.save_watch_progress()
+        self.watch_session = None
+
+    def stop_playback(self):
+        self.finish_watch_session()
+        self.history_request += 1
+        self.last_play_request = None
+        self.player.stop()
+        self.player.setSource(QUrl())
 
     def frame_decoded(self, frame):
         if frame.isValid():
             self.decoded_frames += 1
 
     def media_error(self, *_):
+        self.finish_watch_session()
         self.last_error = "This stream could not load or stopped responding. Click Retry or choose another channel. The provider may limit active connections."
         self.pause.setText("Retry")
         self.set_status(self.last_error)
@@ -917,8 +1010,7 @@ class MainWindow(QMainWindow):
         self.video.leave_fullscreen()
         self.artwork.stop()
         self.multiview.stop_all()
-        self.player.stop()
-        self.player.setSource(QUrl())
+        self.stop_playback()
         if self.jobs:
             self.hide()
             self.pool.waitForDone(35000)
@@ -926,11 +1018,9 @@ class MainWindow(QMainWindow):
 
     def switch_section(self, section):
         self.last_error = ""
-        self.last_play_request = None
         self.video.leave_fullscreen()
         self.set_video_expanded(False)
-        self.player.stop()
-        self.player.setSource(QUrl())
+        self.stop_playback()
         self.multiview.stop_all()
         self.active_section = section
         self.return_button.hide()
@@ -957,6 +1047,11 @@ class MainWindow(QMainWindow):
             self.mode_badge.setText("2 OR 4 LIVE CHANNELS")
             self.multiview.set_allowance(self.source.max_connections if self.source else None)
             self.set_status("Choose a channel in the sidebar, select a slot, then click Add selected channel.")
+        elif section == "history":
+            self.pages.setCurrentWidget(self.history_view)
+            self.heading.setText("Watch history")
+            self.mode_badge.setText("")
+            self.show_watch_history()
         else:
             self.pages.setCurrentWidget(self.library)
             self.heading.setText("Movies" if section == "movies" else "Series")
@@ -1043,24 +1138,91 @@ class MainWindow(QMainWindow):
             if selected():
                 self.library.detail_message.setText(message)
                 self.library.open_button.setEnabled(True)
+                self.library.update_play_actions()
 
         self.work(load, loaded, failed)
 
-    def play_library_item(self, item):
-        source, epoch, kind = self.source, self.source_epoch, self.active_section
-        if source is None:
+    def show_watch_history(self):
+        if self.source is None:
+            self.history_view.set_entries([], "Connect your source to see its watch history.")
             return
+        try:
+            entries = self.watch_history.recent(self.source.key)
+        except sqlite3.Error:
+            self.history_view.set_entries([], "Could not read watch history on this device.")
+        else:
+            self.history_view.set_entries(entries, "Movies and series episodes you play will appear here.")
+
+    def start_on_demand(self, media, watch_item, resume_ms):
+        self.multiview.stop_all()
+        self.guide_panel.hide()
+        self.pages.setCurrentWidget(self.live_page)
+        destination = {"history": "Watch history", "movies": "Movies", "series": "Series"}[self.active_section]
+        self.return_button.setText(f"← Back to {destination}")
+        self.return_button.show()
+        self.heading.setText(watch_item.label)
+        self.play(media.url, watch_item.label, archive=True, kind="episode" if watch_item.episode_id else "movie",
+                  watch_item=watch_item, resume_ms=resume_ms)
+
+    def play_history_entry(self, entry, restart=False):
+        source, epoch = self.source, self.source_epoch
+        if source is None or self.pages.currentWidget() != self.history_view:
+            return
+        self.history_request += 1
+        request = self.history_request
+        item = entry.item
+        kind = "series" if item.episode_id else "movies"
+        title = Title(item.title_id, item.title, kind)
+        cached_details = self.detail_cache.get((epoch, kind, item.title_id))
+        cached_catalog = self.library_cache.get((epoch, kind))
+        channels = list(self.channels)
+        self.history_view.message.setText("Finding the title in your provider's library…")
+
+        def load():
+            if item.episode_id:
+                if cached_details:
+                    episodes = cached_details[1]
+                else:
+                    episodes = catalog.demo_episodes(channels) if source.kind == "demo" else catalog.load_episodes(source, title)
+                if match := next((episode for episode in episodes if episode.key == item.episode_id), None):
+                    return match
+            else:
+                if cached_details and cached_details[0].url:
+                    return cached_details[0]
+                titles = cached_catalog
+                if titles is None:
+                    titles = catalog.demo_catalog(channels, kind) if source.kind == "demo" else catalog.load_catalog(source, kind)
+                if match := next((movie for movie in titles if movie.key == item.title_id), None):
+                    return catalog.resolve_movie(source, match)
+            raise provider.ProviderError("This title is no longer available in your provider's library.")
+
+        def pending():
+            return (epoch == self.source_epoch and request == self.history_request
+                    and self.pages.currentWidget() == self.history_view)
+
         def ready(media):
-            if epoch != self.source_epoch or self.active_section != kind:
+            if pending():
+                self.start_on_demand(media, item, 0 if restart else entry.resume_ms)
+
+        def failed(message):
+            if pending():
+                self.history_view.message.setText(message)
+
+        self.work(load, ready, failed)
+
+    def play_library_item(self, item, restart=False):
+        source, epoch, kind = self.source, self.source_epoch, self.active_section
+        title = self.library.selected_title
+        if source is None or title is None:
+            return
+        watch_item = WatchItem.from_title(title, item if isinstance(item, Episode) else None)
+        entry = self.find_watch_entry(watch_item) if not restart else None
+
+        def ready(media):
+            if epoch != self.source_epoch or self.active_section != kind or self.pages.currentWidget() != self.library:
                 return
-            self.multiview.stop_all()
-            self.guide_panel.hide()
-            self.pages.setCurrentWidget(self.live_page)
-            self.return_button.setText("← Back to Movies" if kind == "movies" else "← Back to Series")
-            self.return_button.show()
-            title = media.name if isinstance(media, Title) else f"{self.library.selected_title.name if self.library.selected_title else 'Series'} · S{media.season:02d} E{media.number:02d} · {media.name}"
-            self.heading.setText(title)
-            self.play(media.url, title, archive=True, kind="movie" if isinstance(media, Title) else "episode")
+            self.start_on_demand(media, watch_item, entry.resume_ms if entry else 0)
+
         if isinstance(item, Title) and item.needs_info and source.kind == "xtream":
             self.set_status("Loading movie playback details…")
             def play_resolved(media):
