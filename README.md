@@ -14,7 +14,7 @@ accounts are included.
   downloads about 130 MB of verified Python and Qt packages from their official
   servers, then installs the app and creates shortcuts. No separate Python
   installation is needed. See **READ-ME-FIRST.txt** in the extracted folder.
-- [Linux app](downloads/rewind-iptv-0.6.0-linux.zip?raw=true): extract the ZIP,
+- [Linux app](downloads/rewind-iptv-0.6.1-linux.zip?raw=true): extract the ZIP,
   open the folder in a terminal and run `bash install.sh`.
 
 These builds include saved login, video-only full screen, catch-up, movies,
@@ -279,6 +279,37 @@ DRM, recording, Stalker/MAG portals, proprietary catch-up formats and custom HTT
 header authentication are not implemented.
 
 ## Local settings
+
+### Linux playback compatibility and support reports
+
+Version 0.6.1 uses software video decoding by default on Linux to avoid unstable
+hardware decoder/driver paths. This can increase CPU usage, especially with
+several HD multiview tiles. Use `./launch.sh --hardware-decoding` to request
+automatic hardware decoding again, or `./launch.sh --safe-playback` to also
+request software graphics while troubleshooting.
+
+Streams that cannot load within 20 seconds, or stop making playback progress
+for 30 seconds, are released. The player shows **Retry** so you can try again or
+switch channels. Teardown is deferred until the backend's error callback has
+returned. A failed multiview slot frees its connection allowance.
+
+On Linux, the launcher records each session's exit code/signal and a small
+playback summary in the private data directory. It retains the latest report
+and at most five sessions' progress/native Python stacks. It does not save raw
+provider/FFmpeg stderr, account details, media URLs or programme titles. Nothing
+is uploaded automatically. To print the report after an unexpected closure:
+
+```sh
+~/.local/opt/rewind-iptv/launch.sh --diagnostics
+```
+
+The JSON summary is at `~/.local/share/rewind-iptv/diagnostics/latest-report.json`
+(or under your configured data directory). Native stack files are private and
+may include local installation paths. This report distinguishes a native signal
+from a normal exit; it cannot by itself establish why a graphics driver failed
+or whether a SIGKILL was caused by the Linux out-of-memory killer.
+
+### Saved accounts and guide
 
 **Remember my login and connect automatically next time** is checked by default
 in the connection dialog. Details are saved only after a successful connection.

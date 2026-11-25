@@ -1,4 +1,4 @@
-REWIND IPTV FOR WINDOWS — 0.6.0
+REWIND IPTV SOURCE — 0.6.1
 
 Windows 10/11, 64-bit Intel or AMD PC. ARM and 32-bit Windows are not targeted.
 The full Windows bundle includes Python, Qt and the FFmpeg playback libraries.

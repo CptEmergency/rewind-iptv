@@ -6,6 +6,7 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 from .artwork import thumbnail
 from .video import VideoWidget
+from .playback import StreamPlayer
 
 
 class VideoTile(QFrame):
@@ -41,7 +42,7 @@ class VideoTile(QFrame):
         self.fullscreen_button.clicked.connect(self.video.toggle_fullscreen)
         buttons.addWidget(self.fullscreen_button)
         layout.addLayout(buttons)
-        self.player, self.audio = QMediaPlayer(self), QAudioOutput(self)
+        self.player, self.audio = StreamPlayer(self), QAudioOutput(self)
         self.audio.setMuted(True)
         self.audio.setVolume(.65)
         self.player.setAudioOutput(self.audio)
@@ -49,7 +50,8 @@ class VideoTile(QFrame):
         self.video.pause_requested.connect(lambda: self.player.pause() if self.player.isPlaying() else self.player.play())
         self.video.volume_requested.connect(lambda change: self.audio.setVolume(max(0, min(1, self.audio.volume() + change / 100))))
         self.video.videoSink().videoFrameChanged.connect(self.frame_received)
-        self.player.errorOccurred.connect(self.failed)
+        self.player.stream_failed.connect(self.failed)
+        self.player.failure_released.connect(lambda: self.stopped.emit(self.index))
         self.stop()
 
     def frame_received(self, frame):

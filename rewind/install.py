@@ -28,6 +28,7 @@ def release_files(root):
     files = [root / name for name in ("launch.sh", "install.sh", "install-shortcut.sh", "requirements.txt", "README.md", "LICENSE")]
     files += sorted((root / "rewind").glob("*.py"))
     files += sorted((root / "assets").glob("*.svg"))
+    files += sorted((root / "assets").glob("*.mp4"))
     return files
 
 

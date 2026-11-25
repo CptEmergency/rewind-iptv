@@ -24,6 +24,7 @@ from .library_ui import LibraryWidget
 from .multiview import MultiviewWidget
 from .artwork import ArtworkCache, placeholder, thumbnail, visible_rows
 from .video import VideoWidget
+from .playback import StreamPlayer
 
 
 STYLE = """
@@ -189,6 +190,7 @@ class MainWindow(QMainWindow):
         self.is_archive = False
         self.decoded_frames = 0
         self.last_error = ""
+        self.last_play_request = None
         self.last_connection_error = ""
         self.connection_notice = None
         self.closing = False
@@ -206,7 +208,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         available = self.screen().availableGeometry()
         self.resize(min(1240, available.width()), min(880, max(600, available.height() - 60)))
-        self.player = QMediaPlayer(self)
+        self.player = StreamPlayer(self)
         self.audio = QAudioOutput(self)
         self.audio.setVolume(0.65)
         self.player.setAudioOutput(self.audio)
@@ -214,7 +216,7 @@ class MainWindow(QMainWindow):
         self.player.positionChanged.connect(self.position_changed)
         self.player.durationChanged.connect(lambda duration: self.seek.setRange(0, max(1, duration)))
         self.player.playbackStateChanged.connect(self.playback_changed)
-        self.player.errorOccurred.connect(self.media_error)
+        self.player.stream_failed.connect(self.media_error)
         self.video.videoSink().videoFrameChanged.connect(self.frame_decoded)
         self.volume.valueChanged.connect(lambda value: self.audio.setVolume(value / 100))
         QShortcut(QKeySequence("Space"), self, activated=lambda: self.playback_shortcut(self.toggle_pause))
@@ -698,6 +700,7 @@ class MainWindow(QMainWindow):
 
     def play(self, url, title, archive, kind=None):
         self.last_error = ""
+        self.last_play_request = (url, title, archive, kind)
         self.is_archive = archive
         self.playback_type = kind or ("replay" if archive else "live")
         self.seek.setEnabled(archive)
@@ -713,7 +716,10 @@ class MainWindow(QMainWindow):
             if tile.channel:
                 tile.player.pause() if tile.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState else tile.player.play()
             return
-        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+        if self.last_error and self.last_play_request:
+            url, title, archive, kind = self.last_play_request
+            self.play(url, title, archive, kind)
+        elif self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
         elif not self.player.source().isEmpty():
             self.player.play()
@@ -721,7 +727,7 @@ class MainWindow(QMainWindow):
             self.play_live()
 
     def playback_changed(self, state):
-        self.pause.setText("Pause" if state == QMediaPlayer.PlaybackState.PlayingState else "Play")
+        self.pause.setText("Pause" if state == QMediaPlayer.PlaybackState.PlayingState else ("Retry" if self.last_error else "Play"))
         if state == QMediaPlayer.PlaybackState.PlayingState:
             self.set_status(f"Playing {self.playback_type} · Space to pause · F for fullscreen")
 
@@ -735,7 +741,8 @@ class MainWindow(QMainWindow):
             self.decoded_frames += 1
 
     def media_error(self, *_):
-        self.last_error = "This stream could not be played. The provider may not have this recording or may limit active connections."
+        self.last_error = "This stream could not load or stopped responding. Click Retry or choose another channel. The provider may limit active connections."
+        self.pause.setText("Retry")
         self.set_status(self.last_error)
 
     def toggle_fullscreen(self):
@@ -791,12 +798,15 @@ class MainWindow(QMainWindow):
         self.artwork.stop()
         self.multiview.stop_all()
         self.player.stop()
+        self.player.setSource(QUrl())
         if self.jobs:
             self.hide()
             self.pool.waitForDone(35000)
         event.accept()
 
     def switch_section(self, section):
+        self.last_error = ""
+        self.last_play_request = None
         self.video.leave_fullscreen()
         self.player.stop()
         self.player.setSource(QUrl())

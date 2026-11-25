@@ -61,7 +61,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     os.chdir(root)
     # Help and version checks work without installing Qt or opening a window.
-    if any(argument in {"--help", "-h", "--version"} for argument in sys.argv[1:]):
+    if any(argument in {"--help", "-h", "--version", "--diagnostics"} for argument in sys.argv[1:]):
         os.execv(sys.executable, [sys.executable, "-m", "rewind", *sys.argv[1:]])
     if sys.version_info < (3, 10):
         show_startup_error("Rewind IPTV requires Python 3.10 or newer.")
@@ -79,7 +79,11 @@ def main():
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         show_startup_error("Rewind IPTV could not prepare its Python runtime. Run launch.sh in a terminal to see the setup output. Check Python, python3-venv and your internet connection.")
         return 2
-    os.execv(str(python), [str(python), "-m", "rewind", *sys.argv[1:]])
+    command = [str(python), "-m", "rewind", *sys.argv[1:]]
+    if sys.platform.startswith("linux"):
+        from .diagnostics import data_path, supervise
+        return supervise(command, data_path(sys.argv[1:]))
+    os.execv(str(python), command)
 
 
 if __name__ == "__main__":
