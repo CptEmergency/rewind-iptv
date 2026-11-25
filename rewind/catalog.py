@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 import re
+from math import isfinite
 from urllib.parse import quote, urlsplit
 
 from .core import Source, image_url
@@ -19,6 +20,8 @@ class Title:
     url: str = ""
     needs_info: bool = False
     image_url: str = ""
+    cast: str = ""
+    rating: float | None = None
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,40 @@ class Episode:
 
 def text(value):
     return str(value) if value is not None else ""
+
+
+def description(*values):
+    return next((value.strip() for value in values if isinstance(value, str)
+                 and value.strip().casefold() not in {"", "none", "null", "n/a"}), "")
+
+
+def title_fields(item):
+    cast = item.get("cast") or item.get("actors")
+    if isinstance(cast, list):
+        names = [person.get("name") if isinstance(person, dict) else person for person in cast]
+        cast = ", ".join(name.strip() for name in names if description(name))
+    rating = None
+    for key, scale in (("rating", 10), ("vote_average", 10), ("rating_5based", 5)):
+        try:
+            score = float(item.get(key))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        # Xtream commonly sends zero when a rating is unavailable.
+        if isfinite(score) and 0 < score <= scale:
+            rating = score * 10 / scale
+            break
+    return description(item.get("plot"), item.get("description"), item.get("overview")), description(cast), rating
+
+
+def enrich_title(source, title, info):
+    if not isinstance(info, dict):
+        return title
+    plot, cast, rating = title_fields(info)
+    year = description(text(info.get("year")), info.get("releaseDate"), info.get("release_date"), info.get("releasedate"))[:4]
+    cover = image_url([info.get("cover_big"), info.get("movie_image"), info.get("cover"), info.get("stream_icon")], source.address)
+    return replace(title, plot=plot or title.plot, cast=cast or title.cast,
+                   rating=rating if rating is not None else title.rating, year=year or title.year,
+                   image_url=cover or title.image_url)
 
 
 def media_url(source, route, identifier, extension="mp4", direct=""):
@@ -65,30 +102,38 @@ def load_catalog(source: Source, kind: str) -> list[Title]:
         if not key.isdigit():
             continue
         extension = item.get("container_extension")
-        year = text(item.get("year") or item.get("releaseDate") or item.get("release_date"))[:4]
-        result.append(Title(key, text(item.get("name")) or "Untitled", kind,
-                            categories.get(text(item.get("category_id")), "Ungrouped") or "Ungrouped",
-                            year, text(item.get("plot")),
-                            media_url(source, "movie", key, extension or "mp4", item.get("direct_source")) if kind == "movies" else "",
-                            kind == "movies" and not extension and not item.get("direct_source"),
-                            image_url([item.get("stream_icon"), item.get("cover"), item.get("cover_big"), item.get("movie_image")], source.address)))
+        title = Title(key, text(item.get("name")) or "Untitled", kind,
+                      categories.get(text(item.get("category_id")), "Ungrouped") or "Ungrouped",
+                      url=media_url(source, "movie", key, extension or "mp4", item.get("direct_source")) if kind == "movies" else "",
+                      needs_info=kind == "movies" and not extension and not item.get("direct_source"))
+        result.append(enrich_title(source, title, item))
     return result
 
 
 def resolve_movie(source: Source, title: Title) -> Title:
     if not title.needs_info:
         return title
+    return load_movie_details(source, title)
+
+
+def load_movie_details(source: Source, title: Title) -> Title:
     payload = api(source, "get_vod_info", vod_id=title.key)
     data = (payload.get("movie_data") or {}) if isinstance(payload, dict) else {}
     info = (payload.get("info") or {}) if isinstance(payload, dict) else {}
     if not isinstance(data, dict) or not isinstance(info, dict):
         raise ProviderError("The provider returned unsupported movie details.")
-    return replace(title, url=media_url(source, "movie", title.key, data.get("container_extension") or "mp4", data.get("direct_source")),
-                   plot=text(info.get("plot")) or title.plot, needs_info=False,
-                   image_url=image_url(info.get("movie_image") or info.get("cover_big"), source.address) or title.image_url)
+    title = enrich_title(source, enrich_title(source, title, data), info)
+    if title.needs_info:
+        title = replace(title, url=media_url(source, "movie", title.key, data.get("container_extension") or "mp4", data.get("direct_source")),
+                        needs_info=False)
+    return title
 
 
 def load_episodes(source: Source, title: Title) -> list[Episode]:
+    return load_series_details(source, title)[1]
+
+
+def load_series_details(source: Source, title: Title) -> tuple[Title, list[Episode]]:
     payload = api(source, "get_series_info", series_id=title.key)
     if not isinstance(payload, dict):
         raise ProviderError("The provider did not return series episodes.")
@@ -111,7 +156,7 @@ def load_episodes(source: Source, title: Title) -> list[Episode]:
                                   integer(item.get("episode_num"), index + 1),
                                   media_url(source, "series", item["id"], item.get("container_extension") or "mp4", item.get("direct_source")),
                                   text(info.get("plot"))))
-    return sorted(result, key=lambda item: (item.season, item.number, item.key))
+    return enrich_title(source, title, payload.get("info")), sorted(result, key=lambda item: (item.season, item.number, item.key))
 
 
 def demo_catalog(channels, kind):

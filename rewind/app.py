@@ -4,12 +4,12 @@ import json
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QRunnable, QSettings, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter, QTabWidget,
     QGridLayout, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -30,7 +30,7 @@ from .playback import StreamPlayer
 STYLE = """
 QWidget { background: #11161c; color: #e8edf2; font-family: 'DejaVu Sans'; font-size: 13px; }
 QMainWindow { background: #11161c; }
-QFrame#sidebar { background: #171e26; border-right: 1px solid #2a343f; }
+QFrame#sidebar { background: #171e26; }
 QFrame#sidebar QLabel { background: transparent; }
 QLabel#brand { font-size: 23px; font-weight: 700; letter-spacing: -1px; color: #f4f7fa; }
 QLabel#accent { color: #a9eb8d; font-weight: 700; }
@@ -61,6 +61,13 @@ QTabWidget::pane { border: 1px solid #354351; border-radius: 6px; }
 QTabBar::tab { background: #202a35; padding: 12px 24px; }
 QTabBar::tab:selected { color: #a9eb8d; background: #2c3946; }
 QSplitter::handle { background: #293541; height: 3px; }
+QSplitter#windowLayout::handle, QSplitter#playerLayout::handle { background: #354351; }
+QSplitter#windowLayout::handle:hover, QSplitter#playerLayout::handle:hover { background: #8fbf75; }
+QMenu::item { padding: 8px 24px 8px 26px; }
+QMenu::item:selected { background: #314151; }
+QListWidget#posterGallery::item { background: #171e26; padding: 6px 4px; margin: 3px; margin-right: 8px; }
+QListWidget#posterGallery::item:hover { background: #24313e; }
+QListWidget#posterGallery::item:selected { background: #2c3d35; }
 """
 
 
@@ -174,10 +181,14 @@ class ConnectDialog(QDialog):
 
 
 class MainWindow(QMainWindow):
+    DEFAULT_SIDEBAR_WIDTH = 275
+    DEFAULT_GUIDE_PERCENT = 46
+
     def __init__(self, directory: Path):
         super().__init__()
         self.directory = directory
         self.store = GuideStore(directory / "guide.sqlite3")
+        self.layout_settings = QSettings(str(directory / "layout.ini"), QSettings.Format.IniFormat)
         self.source: Source | None = None
         self.connection_draft: Source | None = None
         self.remember_login = True
@@ -198,8 +209,9 @@ class MainWindow(QMainWindow):
         self.video_expanded = False
         self.playback_type = "live"
         self.source_epoch = 0
-        self.library_cache, self.episode_cache = {}, {}
+        self.library_cache, self.detail_cache = {}, {}
         self.library_requests = set()
+        self.detail_requests = set()
         self.artwork = ArtworkCache(directory / "artwork", self)
         self.artwork.ready.connect(self.channel_artwork_ready)
         self.channel_placeholder = thumbnail(placeholder(QSize(40, 40), "TV"), QSize(40, 40))
@@ -209,6 +221,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         available = self.screen().availableGeometry()
         self.resize(min(1240, available.width()), min(880, max(600, available.height() - 60)))
+        self.restore_panel_sizes()
         self.player = StreamPlayer(self)
         self.audio = QAudioOutput(self)
         self.audio.setVolume(0.65)
@@ -228,15 +241,15 @@ class MainWindow(QMainWindow):
         self.video.volume_requested.connect(lambda change: self.volume.setValue(self.volume.value() + change))
 
     def _build_ui(self):
-        root = QWidget()
-        self.setCentralWidget(root)
-        outer = QHBoxLayout(root)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        self.window_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.window_splitter.setObjectName("windowLayout")
+        self.window_splitter.setChildrenCollapsible(False)
+        self.window_splitter.setHandleWidth(7)
+        self.setCentralWidget(self.window_splitter)
         sidebar = QFrame()
         self.sidebar = sidebar
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(275)
+        sidebar.setMinimumWidth(225)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(20, 26, 20, 20)
         side.setSpacing(15)
@@ -313,12 +326,15 @@ class MainWindow(QMainWindow):
         self.save_login_button.clicked.connect(self.save_login)
         side.addWidget(self.save_login_button)
         side.addWidget(self.forget)
-        outer.addWidget(sidebar)
+        self.window_splitter.addWidget(sidebar)
 
-        main = QVBoxLayout()
+        main_panel = QWidget()
+        main = QVBoxLayout(main_panel)
         main.setContentsMargins(26, 23, 26, 16)
         main.setSpacing(12)
-        outer.addLayout(main, 1)
+        self.window_splitter.addWidget(main_panel)
+        self.window_splitter.setStretchFactor(0, 0)
+        self.window_splitter.setStretchFactor(1, 1)
         top = QHBoxLayout()
         title = QVBoxLayout()
         title.addWidget(label("THE WATCH ROOM", "eyebrow"))
@@ -329,14 +345,19 @@ class MainWindow(QMainWindow):
         top.addLayout(title, 1)
         self.mode_badge = label("3 DAYS OF CATCH-UP", "accent")
         top.addWidget(self.mode_badge)
+        layout_button = QPushButton("Layout")
+        top.addWidget(layout_button)
         main.addLayout(top)
         self.return_button = QPushButton("← Back to library")
         self.return_button.clicked.connect(lambda: self.switch_section(self.active_section))
         self.return_button.hide()
         main.addWidget(self.return_button)
         panels = QSplitter(Qt.Orientation.Vertical)
+        panels.setObjectName("playerLayout")
+        panels.setChildrenCollapsible(False)
+        panels.setHandleWidth(7)
         video_panel = QWidget()
-        video_layout = QVBoxLayout(video_panel)
+        self.video_layout = video_layout = QVBoxLayout(video_panel)
         video_layout.setContentsMargins(0, 0, 0, 0)
         video_layout.setSpacing(8)
         self.video = VideoWidget()
@@ -344,7 +365,9 @@ class MainWindow(QMainWindow):
         self.video.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.video.setStyleSheet("background: #090d11;")
         video_layout.addWidget(self.video, 1)
-        controls = QHBoxLayout()
+        self.controls_bar = QWidget()
+        controls = QHBoxLayout(self.controls_bar)
+        controls.setContentsMargins(0, 0, 0, 0)
         self.pause = QPushButton("Play")
         self.pause.clicked.connect(self.toggle_pause)
         controls.addWidget(self.pause)
@@ -370,7 +393,7 @@ class MainWindow(QMainWindow):
         fullscreen.clicked.connect(self.toggle_fullscreen)
         controls.addWidget(fullscreen)
         self.video.fullScreenChanged.connect(lambda active: fullscreen.setText("Exit full screen" if active else "Full screen"))
-        video_layout.addLayout(controls)
+        video_layout.addWidget(self.controls_bar)
         self.now_playing = label("Connect a source or try the demo to start watching.", "muted")
         video_layout.addWidget(self.now_playing)
         panels.addWidget(video_panel)
@@ -429,13 +452,12 @@ class MainWindow(QMainWindow):
         details.addWidget(self.watch)
         guide_layout.addLayout(details)
         panels.addWidget(guide_panel)
-        panels.setSizes([400, 340])
         self.live_page = panels
         self.pages = QStackedWidget()
         self.pages.addWidget(panels)
         self.library = LibraryWidget(artwork=self.artwork)
         self.library.play_requested.connect(self.play_library_item)
-        self.library.series_requested.connect(self.open_series)
+        self.library.title_selected.connect(self.load_title_details)
         self.library.reload_requested.connect(lambda: self.load_library(force=True))
         self.pages.addWidget(self.library)
         self.multiview = MultiviewWidget(artwork=self.artwork)
@@ -446,6 +468,79 @@ class MainWindow(QMainWindow):
         self.status = label("Ready · Source details stay on this device.", "status")
         self.status.setWordWrap(True)
         main.addWidget(self.status)
+        layout_button.setMenu(self.create_layout_menu(layout_button))
+        self.window_splitter.splitterMoved.connect(self.remember_sidebar_width)
+        self.live_page.splitterMoved.connect(self.remember_guide_size)
+
+    def create_layout_menu(self, parent):
+        menu = QMenu(parent)
+        self.layout_options = []
+        options = (
+            ("Sidebar on right", "sidebar_on_right", self.move_sidebar),
+            ("Playback controls above video", "controls_above", self.move_playback_controls),
+            ("Programme guide above video", "guide_above", self.move_guide),
+        )
+        for title, key, move in options:
+            action = menu.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(self.layout_settings.value(key, False, type=bool))
+            move(action.isChecked())
+            action.toggled.connect(move)
+            action.toggled.connect(lambda checked, name=key: self.layout_settings.setValue(name, checked))
+            self.layout_options.append(action)
+        menu.addSeparator()
+        menu.addAction("Reset layout", self.reset_layout)
+        return menu
+
+    @staticmethod
+    def move_splitter_panel(splitter, panel, index):
+        previous_index = splitter.indexOf(panel)
+        if previous_index != index:
+            sizes = splitter.sizes()
+            splitter.insertWidget(index, panel)
+            if all(sizes):
+                splitter.setSizes(sizes[::-1])
+
+    def move_sidebar(self, right):
+        self.move_splitter_panel(self.window_splitter, self.sidebar, int(right))
+        self.window_splitter.handle(1).setToolTip("Drag to resize the sidebar")
+
+    def move_playback_controls(self, above):
+        self.video_layout.removeWidget(self.controls_bar)
+        self.video_layout.insertWidget(0 if above else 1, self.controls_bar)
+
+    def move_guide(self, above):
+        self.move_splitter_panel(self.live_page, self.guide_panel, 0 if above else 1)
+        self.live_page.handle(1).setToolTip("Drag to resize the programme guide")
+
+    def remember_sidebar_width(self):
+        if self.sidebar.isVisible():
+            self.layout_settings.setValue("sidebar_width", self.sidebar.width())
+            self.channel_image_timer.start()
+
+    def remember_guide_size(self):
+        sizes = self.live_page.sizes()
+        if all(sizes):
+            guide = sizes[self.live_page.indexOf(self.guide_panel)]
+            self.layout_settings.setValue("guide_percent", round(100 * guide / sum(sizes)))
+
+    def restore_panel_sizes(self):
+        width = self.layout_settings.value("sidebar_width", self.DEFAULT_SIDEBAR_WIDTH, type=int)
+        width = min(max(width, self.sidebar.minimumWidth()), self.width() // 2)
+        widths = [width, self.width() - width]
+        self.window_splitter.setSizes(widths if self.window_splitter.indexOf(self.sidebar) == 0 else widths[::-1])
+        percent = self.layout_settings.value("guide_percent", self.DEFAULT_GUIDE_PERCENT, type=int)
+        guide = min(90, max(10, percent)) * 10
+        heights = [1000 - guide, guide]
+        self.live_page.setSizes(heights if self.live_page.indexOf(self.guide_panel) == 1 else heights[::-1])
+
+    def reset_layout(self):
+        self.set_video_expanded(False)
+        for action in self.layout_options:
+            action.setChecked(False)
+        self.layout_settings.remove("sidebar_width")
+        self.layout_settings.remove("guide_percent")
+        self.restore_panel_sizes()
 
     def work(self, function, callback, failure=None):
         worker = Worker(function)
@@ -580,7 +675,7 @@ class MainWindow(QMainWindow):
         self.multiview.stop_all()
         self.source_epoch += 1
         self.library_cache.clear()
-        self.episode_cache.clear()
+        self.detail_cache.clear()
         self.source, self.channels = source, channels
         self.save_login_button.setText("Save login")
         self.save_login_button.setEnabled(source.kind != "demo")
@@ -818,6 +913,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.closing = True
+        self.layout_settings.sync()
         self.video.leave_fullscreen()
         self.artwork.stop()
         self.multiview.stop_all()
@@ -860,7 +956,7 @@ class MainWindow(QMainWindow):
             self.heading.setText("Multiview")
             self.mode_badge.setText("2 OR 4 LIVE CHANNELS")
             self.multiview.set_allowance(self.source.max_connections if self.source else None)
-            self.set_status("Choose a channel on the left, select a slot, then click Add selected channel.")
+            self.set_status("Choose a channel in the sidebar, select a slot, then click Add selected channel.")
         else:
             self.pages.setCurrentWidget(self.library)
             self.heading.setText("Movies" if section == "movies" else "Series")
@@ -908,29 +1004,47 @@ class MainWindow(QMainWindow):
         channels = list(self.channels)
         self.work(lambda: catalog.demo_catalog(channels, kind) if source.kind == "demo" else catalog.load_catalog(source, kind), loaded, failed)
 
-    def open_series(self, title):
+    def load_title_details(self, title):
         source, epoch = self.source, self.source_epoch
         if source is None:
             return
-        key = (epoch, title.key)
-        def loaded(episodes):
-            if epoch != self.source_epoch:
-                return
-            self.episode_cache[key] = episodes
-            if self.active_section == "series" and self.library.selected_title and self.library.selected_title.key == title.key:
-                self.library.progress.hide()
-                self.library.reload.setEnabled(True)
-                self.library.set_episodes(episodes)
-                self.library.message.setText(f"{title.name} · {len(episodes)} episodes" if episodes else "No episodes were returned for this series.")
-        if key in self.episode_cache:
-            loaded(self.episode_cache[key])
+        key = (epoch, title.kind, title.key)
+
+        def selected():
+            item = self.library.selected_title
+            return (epoch == self.source_epoch and self.active_section == title.kind
+                    and self.pages.currentWidget() == self.library and item is not None and item.key == title.key)
+
+        if key in self.detail_cache:
+            self.library.show_details(*self.detail_cache[key])
             return
-        self.library.set_loading("Loading seasons and episodes…")
-        def failed(message):
-            if epoch == self.source_epoch and self.active_section == "series" and self.library.selected_title and self.library.selected_title.key == title.key:
-                self.library.set_error(message)
+        self.library.detail_message.setText("Loading title details…")
+        if key in self.detail_requests:
+            return
+        self.detail_requests.add(key)
         channels = list(self.channels)
-        self.work(lambda: catalog.demo_episodes(channels) if source.kind == "demo" else catalog.load_episodes(source, title), loaded, failed)
+
+        def load():
+            if source.kind == "demo":
+                return title, catalog.demo_episodes(channels) if title.kind == "series" else []
+            if title.kind == "series":
+                return catalog.load_series_details(source, title)
+            return catalog.load_movie_details(source, title), []
+
+        def loaded(details):
+            self.detail_requests.discard(key)
+            if epoch == self.source_epoch:
+                self.detail_cache[key] = details
+            if selected():
+                self.library.show_details(*details)
+
+        def failed(message):
+            self.detail_requests.discard(key)
+            if selected():
+                self.library.detail_message.setText(message)
+                self.library.open_button.setEnabled(True)
+
+        self.work(load, loaded, failed)
 
     def play_library_item(self, item):
         source, epoch, kind = self.source, self.source_epoch, self.active_section
@@ -949,7 +1063,10 @@ class MainWindow(QMainWindow):
             self.play(media.url, title, archive=True, kind="movie" if isinstance(media, Title) else "episode")
         if isinstance(item, Title) and item.needs_info and source.kind == "xtream":
             self.set_status("Loading movie playback details…")
-            self.work(lambda: catalog.resolve_movie(source, item), ready, self.set_status)
+            def play_resolved(media):
+                if self.library.selected_title == item and self.pages.currentWidget() == self.library:
+                    ready(media)
+            self.work(lambda: catalog.resolve_movie(source, item), play_resolved, self.set_status)
         else:
             ready(item)
 

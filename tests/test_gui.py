@@ -21,7 +21,7 @@ os.environ.setdefault("QT_AUDIO_BACKEND", "pulseaudio")
 os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 os.environ.setdefault("XDG_CACHE_HOME", "/tmp/rewind-test-cache")
 
-from PySide6.QtCore import QBuffer, QEvent, QIODevice, Qt, QTimer
+from PySide6.QtCore import QBuffer, QEvent, QIODevice, QPoint, Qt, QTimer
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtTest import QTest
@@ -109,12 +109,16 @@ class FakeProvider:
                         return self.send_json([{"category_id": "10", "category_name": "Cinema"}])
                     if action == "get_vod_streams":
                         return self.send_json([{"stream_id": 201, "name": "Sample Film", "category_id": "10", "container_extension": "mp4", "year": "2026", "plot": "A sample movie.", "stream_icon": "/art/movie.png"}])
+                    if action == "get_vod_info":
+                        return self.send_json({"info": {"description": "A longer movie synopsis from the provider.",
+                            "actors": [{"name": "Alex River"}, {"name": "Jamie Reed"}], "rating": "8.4"},
+                            "movie_data": {"container_extension": "mp4"}})
                     if action == "get_series_categories":
                         return self.send_json([{"category_id": "20", "category_name": "Drama"}])
                     if action == "get_series":
                         return self.send_json([{"series_id": 301, "name": "Sample Series", "category_id": "20", "plot": "A sample series.", "cover": "/art/series.png"}])
                     if action == "get_series_info":
-                        return self.send_json({"episodes": {
+                        return self.send_json({"info": {"plot": "The series synopsis.", "cast": "Casey Park", "rating_5based": 3.9}, "episodes": {
                             "2": [{"id": 501, "episode_num": 1, "title": "Season Two", "container_extension": "mp4"}],
                             "1": [{"id": 402, "episode_num": 2, "title": "Second Episode", "container_extension": "mp4"},
                                   {"id": 401, "episode_num": 1, "title": "Pilot", "container_extension": "mp4"}],
@@ -383,6 +387,69 @@ class PlayerIntegrationTests(unittest.TestCase):
         self.assertTrue(w.guide_panel.isVisible())
         self.assertEqual(w.live_page.sizes(), splitter_sizes)
         self.assertEqual(w.player.source(), source)
+
+    def test_window_layout_moves_resizes_and_remembers_the_panels(self):
+        w = self.window
+        w.resize(1240, 880)
+        w.load_demo()
+        self.wait(lambda: w.decoded_frames > 4)
+        source = w.player.source()
+        default_width = w.sidebar.width()
+        default_guide_height = w.guide_panel.height()
+
+        def drag(splitter, offset):
+            handle = splitter.handle(1)
+            start = handle.rect().center()
+            QTest.mousePress(handle, Qt.MouseButton.LeftButton, pos=start)
+            QTest.mouseMove(handle, start + offset)
+            QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=start + offset)
+            self.app.processEvents()
+
+        drag(w.window_splitter, QPoint(80, 0))
+        drag(w.live_page, QPoint(0, 60))
+        sidebar_width = w.sidebar.width()
+        guide_height = w.guide_panel.height()
+        self.assertGreater(sidebar_width, default_width)
+        self.assertLess(guide_height, default_guide_height)
+        frames = w.decoded_frames
+        for option in w.layout_options:
+            option.trigger()
+        self.wait(lambda: w.decoded_frames > frames + 4)
+        self.assertGreater(w.sidebar.x(), w.window_splitter.widget(0).x())
+        self.assertEqual(w.video_layout.indexOf(w.controls_bar), 0)
+        self.assertEqual(w.live_page.indexOf(w.guide_panel), 0)
+        self.assertEqual(w.sidebar.width(), sidebar_width)
+        self.assertEqual(w.guide_panel.height(), guide_height)
+        self.assertEqual(w.player.source(), source)
+
+        # Hiding the panels for an expanded view should preserve their layout.
+        w.expand_video_button.click()
+        w.expand_video_button.click()
+        self.app.processEvents()
+        self.assertEqual(w.sidebar.width(), sidebar_width)
+        self.assertEqual(w.guide_panel.height(), guide_height)
+
+        w.close()
+        w.deleteLater()
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.window = w = MainWindow(self.path)
+        w.resize(1240, 880)
+        w.show()
+        self.app.processEvents()
+        self.assertTrue(all(option.isChecked() for option in w.layout_options))
+        self.assertEqual(w.window_splitter.indexOf(w.sidebar), 1)
+        self.assertEqual(w.video_layout.indexOf(w.controls_bar), 0)
+        self.assertEqual(w.live_page.indexOf(w.guide_panel), 0)
+        self.assertAlmostEqual(w.sidebar.width(), sidebar_width, delta=2)
+        self.assertAlmostEqual(w.guide_panel.height(), guide_height, delta=5)
+
+        w.reset_layout()
+        self.app.processEvents()
+        self.assertFalse(any(option.isChecked() for option in w.layout_options))
+        self.assertEqual(w.window_splitter.indexOf(w.sidebar), 0)
+        self.assertEqual(w.video_layout.indexOf(w.controls_bar), 1)
+        self.assertEqual(w.live_page.indexOf(w.guide_panel), 1)
+        self.assertEqual(w.sidebar.width(), default_width)
 
     def test_xtream_connect_guide_and_archive_decode_over_http(self):
         fixture = FakeProvider(self.path)

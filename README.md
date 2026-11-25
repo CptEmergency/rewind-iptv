@@ -14,7 +14,7 @@ accounts are included.
   downloads about 130 MB of verified Python and Qt packages from their official
   servers, then installs the app and creates shortcuts. No separate Python
   installation is needed. See **READ-ME-FIRST.txt** in the extracted folder.
-- [Linux app](downloads/rewind-iptv-0.6.2-linux.zip?raw=true): extract the ZIP,
+- [Linux app](downloads/rewind-iptv-0.6.3-linux.zip?raw=true): extract the ZIP,
   open the folder in a terminal and run `bash install.sh`.
 
 These builds include saved login, video-only full screen, catch-up, movies,
@@ -176,8 +176,13 @@ Choose **Restore layout** to bring them back. Click **Full screen**, double-clic
 the video, or press F/F11 to show only the video. Press Escape or click **Exit
 full screen (Esc)** to return to the previous windowed view. Space toggles pause
 in full screen, and the up/down arrow keys adjust volume. Search and category
-filters are in the left sidebar;
+filters are in the sidebar;
 typing F or a space in a search field does not trigger playback shortcuts.
+
+Use **Layout** to move the sidebar to the right, or put the playback controls
+or programme guide above the video. Drag the dividers next to the sidebar and
+guide to resize them. Rewind remembers the layout. **Reset layout** restores
+the default arrangement.
 
 ## How three-day catch-up works
 
@@ -213,14 +218,13 @@ These libraries are fetched on demand, using the same account and session as
 Live TV. You do not need to enter your credentials again. M3U sources continue
 to support Live TV; importing on-demand titles from M3U is not implemented.
 
-Movie and series libraries have search, category filters, Reload and paged
-browsing (100 titles per page). Paging keeps large catalogs from creating
-hundreds of thousands of UI rows at once. The catalog is cached in memory for
-the current connection; Reload fetches it again from the provider.
+Movie and series libraries have a poster grid, search, category filters, Reload
+and paged browsing (100 titles per page). The catalog is cached in memory for
+the current connection. Reload fetches it again from the provider.
 
-For a movie, select a title and click **Play movie**. For a series, select its
-title, click **Open series**, choose a season, select an episode and click
-**Play episode**. Movies and episodes use the normal player, with pause,
+Select a poster to see the title's synopsis, cast and rating, where your
+provider supplies them. Click **Play movie** for a film. For a series, choose
+a season and episode, then click **Play episode**. Movies and episodes use the normal player, with pause,
 volume, seeking and fullscreen. **Back to Movies/Series** returns to the library
 and stops playback. Choosing another section also stops the hidden player.
 
@@ -235,7 +239,7 @@ sync or automatic next-episode playback.
 The app displays artwork supplied by your provider: Xtream movie and series
 posters (`stream_icon`, `cover` and related fields), live-channel logos, and
 M3U `tvg-logo` links. Relative links are supported. Channels show logo thumbnails,
-including in multiview; library lists show poster thumbnails and the selected
+including in multiview. The library shows large poster tiles and the selected
 title has a larger cover next to its details. No extra account or API key is
 needed. Titles without usable image links keep a placeholder; the app does not
 search another service for matching artwork.
@@ -255,7 +259,7 @@ sample posters and logos to preview the layout.
 
 Click **Multiview** and choose a **2-channel** or **4-channel** layout. Then:
 
-1. Choose a live channel in the left sidebar.
+1. Choose a live channel in the sidebar.
 2. Click a tile's slot button to select that slot.
 3. Click **Add selected channel to slot …**.
 4. Repeat for the other slots. Use **Listen** to choose the one audible tile.

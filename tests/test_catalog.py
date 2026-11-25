@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from rewind.catalog import Title, load_catalog, load_episodes, media_url, resolve_movie
+from rewind.catalog import Title, load_catalog, load_episodes, load_movie_details, media_url, resolve_movie
 from rewind.core import Source
 from rewind.provider import ProviderError
 
@@ -37,6 +37,18 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("/11.mkv", movie.url)
         self.assertEqual(movie.plot, "Description")
         self.assertFalse(movie.needs_info)
+
+    def test_movie_details_keep_existing_playback_and_handle_missing_rating(self):
+        title = Title("11", "Movie", "movies", cast="Existing cast", rating=7.1,
+                      url="https://example.com/movie/11.mkv")
+        payload = {"info": {"overview": "A synopsis", "cast": "null", "rating": "nan"},
+                   "movie_data": {"container_extension": "mp4"}}
+        with patch("rewind.catalog.api", return_value=payload):
+            movie = load_movie_details(self.source, title)
+        self.assertEqual(movie.url, title.url)
+        self.assertEqual(movie.plot, "A synopsis")
+        self.assertEqual(movie.cast, title.cast)
+        self.assertEqual(movie.rating, title.rating)
 
     def test_seasons_and_episodes_are_sorted_and_urls_use_episode_ids(self):
         payload = {"episodes": {

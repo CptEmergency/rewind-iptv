@@ -1,4 +1,4 @@
-REWIND IPTV SOURCE — 0.6.1
+REWIND IPTV SOURCE — 0.6.3
 
 Windows 10/11, 64-bit Intel or AMD PC. ARM and 32-bit Windows are not targeted.
 The full Windows bundle includes Python, Qt and the FFmpeg playback libraries.
@@ -43,6 +43,15 @@ Click Full screen beside the player, double-click the video, or press F/F11.
 Only the video fills the screen. Press Escape or click Exit full screen (Esc)
 to return. Space pauses/resumes; the up/down arrows adjust volume. Each
 multiview tile also has a Full screen button and keeps its existing stream.
+
+WINDOW LAYOUT
+Click Layout to move the sidebar to the right or put the playback controls
+or programme guide above the video. Drag the dividers to resize the sidebar
+and guide. Rewind remembers your choices. Reset layout restores the defaults.
+
+MOVIES AND SERIES
+Select a poster to see the synopsis, cast and rating supplied by your provider.
+Click Play movie, or pick a season and episode and then click Play episode.
 
 FEATURES
 Live TV, 72-hour catch-up guide, movies, series with seasons and episodes,

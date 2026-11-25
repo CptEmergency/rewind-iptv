@@ -48,6 +48,10 @@ The player includes saved login, video-only full screen, live TV,
 72-hour catch-up, movies, series, artwork and multiview.
 Click Save login, or leave Remember my login checked when connecting.
 Click Full screen or double-click the video; Escape returns.
+Use Layout to move the sidebar, playback controls or guide. Drag the
+dividers to resize the sidebar and programme guide.
+Select a movie or series poster to see its synopsis, cast, rating and
+playback options. The details come from your provider.
 
 Application code matches the full Windows bundle. A compact offline demo
 video is included. Actual Windows playback and shortcut creation still

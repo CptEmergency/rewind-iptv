@@ -1,3 +1,3 @@
 """Rewind IPTV: a desktop player with provider catch-up."""
 
-__version__ = "0.6.2"
+__version__ = "0.6.3"
