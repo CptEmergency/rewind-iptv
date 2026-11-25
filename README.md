@@ -14,7 +14,7 @@ accounts are included.
   downloads about 130 MB of verified Python and Qt packages from their official
   servers, then installs the app and creates shortcuts. No separate Python
   installation is needed. See **READ-ME-FIRST.txt** in the extracted folder.
-- [Linux app](downloads/rewind-iptv-0.6.1-linux.zip?raw=true): extract the ZIP,
+- [Linux app](downloads/rewind-iptv-0.6.2-linux.zip?raw=true): extract the ZIP,
   open the folder in a terminal and run `bash install.sh`.
 
 These builds include saved login, video-only full screen, catch-up, movies,
@@ -170,10 +170,13 @@ the paths. To remove the shortcuts, delete `Start Rewind.desktop` and
 
 Double-click a channel or click **Watch live** to watch it. Select a date in the
 guide, select an available programme, then click **Watch replay**. Pause with
-Space and use the scrubber to seek in replays. Click **Full screen**, double-click
+Space and use the scrubber to seek in replays. Click **Expand video** to hide
+the sidebar and guide while keeping the app window and playback controls.
+Choose **Restore layout** to bring them back. Click **Full screen**, double-click
 the video, or press F/F11 to show only the video. Press Escape or click **Exit
-full screen (Esc)** to return. Space pauses/resumes in fullscreen, and the up/down
-arrow keys adjust volume. Search and category filters are in the left sidebar;
+full screen (Esc)** to return to the previous windowed view. Space toggles pause
+in full screen, and the up/down arrow keys adjust volume. Search and category
+filters are in the left sidebar;
 typing F or a space in a search field does not trigger playback shortcuts.
 
 ## How three-day catch-up works

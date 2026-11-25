@@ -350,6 +350,40 @@ class PlayerIntegrationTests(unittest.TestCase):
         self.assertFalse(w.video.isFullScreen())
         self.assertEqual(w.player.playbackState(), QMediaPlayer.PlaybackState.PlayingState)
 
+    def test_expand_video_keeps_the_window_and_stream_and_restores_the_layout(self):
+        w = self.window
+        w.resize(1240, 880)
+        w.load_demo()
+        self.wait(lambda: w.decoded_frames > 4)
+        source = w.player.source()
+        window_size = w.size()
+        video_size = w.video.size()
+        splitter_sizes = w.live_page.sizes()
+        frames = w.decoded_frames
+
+        w.expand_video_button.click()
+        self.wait(lambda: w.decoded_frames > frames + 3)
+        self.assertEqual(w.size(), window_size)
+        self.assertFalse(w.video.isFullScreen())
+        self.assertGreater(w.video.width(), video_size.width())
+        self.assertGreater(w.video.height(), video_size.height())
+        self.assertTrue(w.sidebar.isHidden())
+        self.assertTrue(w.guide_panel.isHidden())
+        self.assertTrue(w.pause.isVisible())
+        self.assertEqual(w.player.source(), source)
+
+        w.findChild(QPushButton, "fullscreen").click()
+        self.assertTrue(w.video.isFullScreen())
+        QTest.keyClick(w.video, Qt.Key.Key_Escape)
+        self.assertFalse(w.video.isFullScreen())
+        self.assertTrue(w.video_expanded)
+        w.expand_video_button.click()
+        self.app.processEvents()
+        self.assertTrue(w.sidebar.isVisible())
+        self.assertTrue(w.guide_panel.isVisible())
+        self.assertEqual(w.live_page.sizes(), splitter_sizes)
+        self.assertEqual(w.player.source(), source)
+
     def test_xtream_connect_guide_and_archive_decode_over_http(self):
         fixture = FakeProvider(self.path)
         self.addCleanup(fixture.close)

@@ -195,6 +195,7 @@ class MainWindow(QMainWindow):
         self.connection_notice = None
         self.closing = False
         self.active_section = "live"
+        self.video_expanded = False
         self.playback_type = "live"
         self.source_epoch = 0
         self.library_cache, self.episode_cache = {}, {}
@@ -222,7 +223,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Space"), self, activated=lambda: self.playback_shortcut(self.toggle_pause))
         QShortcut(QKeySequence("F"), self, activated=lambda: self.playback_shortcut(self.toggle_fullscreen))
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
-        QShortcut(QKeySequence("Escape"), self, activated=self.video.leave_fullscreen)
+        QShortcut(QKeySequence("Escape"), self, activated=self.exit_video_view)
         self.video.pause_requested.connect(self.toggle_pause)
         self.video.volume_requested.connect(lambda change: self.volume.setValue(self.volume.value() + change))
 
@@ -233,6 +234,7 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         sidebar = QFrame()
+        self.sidebar = sidebar
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(275)
         side = QVBoxLayout(sidebar)
@@ -358,6 +360,10 @@ class MainWindow(QMainWindow):
         self.volume.setValue(65)
         self.volume.setFixedWidth(85)
         controls.addWidget(self.volume)
+        self.expand_video_button = QPushButton("Expand video")
+        self.expand_video_button.setToolTip("Give the video more space inside the app window")
+        self.expand_video_button.clicked.connect(lambda: self.set_video_expanded(not self.video_expanded))
+        controls.addWidget(self.expand_video_button)
         fullscreen = QPushButton("Full screen")
         fullscreen.setObjectName("fullscreen")
         fullscreen.setToolTip("Video full screen (F or F11); Escape to leave. You can also double-click the video.")
@@ -749,6 +755,24 @@ class MainWindow(QMainWindow):
         if self.pages.currentWidget() == self.live_page:
             self.video.toggle_fullscreen()
 
+    def set_video_expanded(self, expanded):
+        if self.pages.currentWidget() != self.live_page or expanded == self.video_expanded:
+            return
+        self.video_expanded = expanded
+        self.sidebar.setVisible(not expanded)
+        self.guide_panel.setVisible(not expanded and self.active_section == "live")
+        self.expand_video_button.setText("Restore layout" if expanded else "Expand video")
+        self.expand_video_button.setToolTip("Show the sidebar and return to the regular layout (Esc)" if expanded
+                                            else "Give the video more space inside the app window")
+        if not expanded and self.active_section == "live":
+            self.channel_image_timer.start()
+
+    def exit_video_view(self):
+        if self.video.isFullScreen():
+            self.video.leave_fullscreen()
+        elif self.video_expanded:
+            self.set_video_expanded(False)
+
     def playback_shortcut(self, action):
         if not isinstance(QApplication.focusWidget(), (QLineEdit, QComboBox, QSpinBox)):
             action()
@@ -808,6 +832,7 @@ class MainWindow(QMainWindow):
         self.last_error = ""
         self.last_play_request = None
         self.video.leave_fullscreen()
+        self.set_video_expanded(False)
         self.player.stop()
         self.player.setSource(QUrl())
         self.multiview.stop_all()
