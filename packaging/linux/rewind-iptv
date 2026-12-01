@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+# Find the application beside the launcher so the package can also be tested
+# after extracting it into a temporary directory.
+cd "$(dirname -- "$0")/../share/rewind-iptv"
+
+if [ -z "${REWIND_RUNTIME:-}" ]; then
+    previous_runtime="$HOME/.local/opt/rewind-iptv/.venv"
+    if [ -x "$previous_runtime/bin/python" ]; then
+        REWIND_RUNTIME=$previous_runtime
+    else
+        case ${XDG_CACHE_HOME:-} in
+            /*) cache_dir=$XDG_CACHE_HOME ;;
+            *) cache_dir=$HOME/.cache ;;
+        esac
+        REWIND_RUNTIME="$cache_dir/rewind-iptv/runtime"
+    fi
+fi
+export REWIND_RUNTIME
+export REWIND_SETUP_DIALOG=1
+exec /usr/bin/python3 -m rewind.launcher "$@"

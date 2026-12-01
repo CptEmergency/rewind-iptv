@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Rewind IPTV (System)
+Comment=Watch live television, movies and series
+Exec=/usr/bin/rewind-iptv
+Icon=io.github.CptEmergency.RewindIPTV
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupNotify=true
+StartupWMClass=rewind-iptv

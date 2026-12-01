@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
 import shutil
 import subprocess
@@ -33,15 +34,44 @@ def runtime_matches(python: Path, requirements: Path) -> bool:
 
 def prepare_runtime(directory: Path, requirements: Path) -> Path:
     python = directory / "bin/python"
-    if not python.exists():
-        subprocess.run([sys.executable, "-m", "venv", str(directory)], check=True)
-    if not runtime_matches(python, requirements):
+    if runtime_matches(python, requirements):
+        return python
+    with runtime_setup_notice():
         print("Preparing Rewind IPTV's pinned Python packages…", flush=True)
+        if not python.exists():
+            subprocess.run([sys.executable, "-m", "venv", str(directory)], check=True)
         subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
                         "-r", str(requirements)], check=True)
         if not runtime_matches(python, requirements):
             raise RuntimeError("The installed Qt packages could not be loaded. Check the Linux runtime dependencies in README.md.")
     return python
+
+
+@contextmanager
+def runtime_setup_notice():
+    progress = None
+    if os.environ.get("REWIND_SETUP_DIALOG") == "1" and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        if tool := shutil.which("zenity"):
+            try:
+                progress = subprocess.Popen(
+                    [tool, "--progress", "--pulsate", "--no-cancel", "--title=Rewind IPTV", "--width=420",
+                     "--text=Setting up playback libraries. Rewind will open when the download is complete."],
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                pass
+    try:
+        yield
+    finally:
+        if progress is not None:
+            progress.stdin.close()
+            if progress.poll() is None:
+                progress.terminate()
+            try:
+                progress.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                progress.kill()
+                progress.wait()
 
 
 def show_startup_error(message):

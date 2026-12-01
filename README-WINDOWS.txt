@@ -7,7 +7,12 @@ You do not need to install Python, VLC or FFmpeg separately. No administrator
 access is needed.
 The IANA timezone database is included for provider catch-up timezones.
 
-INSTALL
+INSTALL FROM SETUP.EXE
+Double-click Rewind-IPTV-0.6.4-Setup.exe and follow the installer prompts.
+Setup downloads the playback libraries and creates Desktop and Start menu
+shortcuts. Close a previous Rewind window before running setup.
+
+INSTALL FROM ZIP
 1. Right-click the downloaded ZIP and choose Extract All.
 2. Open the extracted rewind-iptv-windows folder.
 3. Double-click Install Rewind.cmd and wait for "Installation complete".

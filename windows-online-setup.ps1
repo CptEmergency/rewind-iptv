@@ -159,7 +159,7 @@ try {
 } catch {
     Write-Host ''
     Write-Host ('Setup failed: ' + $_.Exception.Message) -ForegroundColor Red
-    Write-Host 'Your installed app and saved login have not been removed. Check your internet connection, close Rewind and try Install Rewind.cmd again.'
+    Write-Host 'Your installed app and saved login are still available. Check your internet connection, close Rewind and run setup again.'
     exit 1
 } finally {
     if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }

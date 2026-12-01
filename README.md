@@ -9,13 +9,19 @@ accounts are included.
 
 ## Downloads
 
-- [Windows small installer](downloads/Rewind-IPTV-Windows-Setup.zip?raw=true):
-  extract the ZIP and double-click **Install Rewind.cmd**. This installer
-  downloads about 130 MB of verified Python and Qt packages from their official
-  servers, then installs the app and creates shortcuts. No separate Python
-  installation is needed. See **READ-ME-FIRST.txt** in the extracted folder.
-- [Linux app](downloads/rewind-iptv-0.6.4-linux.zip?raw=true): extract the ZIP,
-  open the folder in a terminal and run `bash install.sh`.
+- **Windows 10/11, 64-bit Intel or AMD.** Double-click the setup file and follow
+  the prompts. Setup downloads about 130 MB of verified playback libraries and
+  creates Desktop and Start menu shortcuts.
+  [Windows setup EXE](downloads/Rewind-IPTV-0.6.4-Setup.exe?raw=true)
+- **Linux Mint 21+, Ubuntu 22.04+ and Debian 12+, 64-bit Intel or AMD.**
+  Open the package in your graphical installer, then look for **Rewind IPTV
+  (System)** in Applications. On first launch, Rewind downloads its playback
+  libraries if needed. [Linux DEB](downloads/rewind-iptv_0.6.4_amd64.deb?raw=true)
+
+ZIP downloads are also available. On Windows, extract the ZIP and double-click
+**Install Rewind.cmd**. On Linux, extract the ZIP and run `bash install.sh` in
+the extracted folder. [Windows ZIP](downloads/Rewind-IPTV-Windows-Setup.zip?raw=true) ·
+[Linux ZIP](downloads/rewind-iptv-0.6.4-linux.zip?raw=true)
 
 These builds include saved login, video-only full screen, catch-up, movies,
 series, provider artwork and multiview. Close the app before an update; saved
@@ -29,6 +35,10 @@ runtime when it is missing; a separate Python installation is not required.
 Keep the extracted `rewind` and `assets` folders beside the installer.
 
 ## Start on Windows
+
+Use the **Setup.exe** above for a guided installation. Close the app before an
+update and run the new setup. Setup uses your Windows account without requiring
+administrator access.
 
 If you used GitHub's **Code -> Download ZIP**, extract the entire archive and
 run **Install Rewind.cmd** in the extracted repository folder. It downloads and
@@ -57,7 +67,25 @@ To also make the small Windows installer (requires FFmpeg to generate its demo):
 python3 build-windows-online.py --bundle rewind-iptv-windows.zip --output Rewind-IPTV-Windows-Setup.zip
 ```
 
+Build the setup EXE from the small Windows ZIP with NSIS (`makensis`):
+
+```sh
+python3 build-installers.py windows --bundle Rewind-IPTV-Windows-Setup.zip
+```
+
 ## Start on Linux
+
+### Graphical package installation
+
+Double-click the `.deb` and choose **Install Package**. If your file manager
+opens an archive preview, choose **Open with** and select your package installer.
+Open **Rewind IPTV (System)** from Applications after installing. It uses the
+same data folder as the ZIP installation and reuses its playback libraries if
+available. The separate menu name lets you identify the package-managed copy.
+
+The terminal equivalent is `sudo apt install ./rewind-iptv_0.6.4_amd64.deb`.
+To rebuild the package locally, run `python3 build-installers.py linux` with
+`dpkg-deb` available.
 
 ### Permanent installation and Desktop shortcut
 
