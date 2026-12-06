@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from time import monotonic
 
-from PySide6.QtCore import QObject, QRunnable, QSettings, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QRunnable, QSettings, QSignalBlocker, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
@@ -18,14 +19,14 @@ from PySide6.QtWidgets import (
 
 from . import __version__, catalog, provider
 from .catalog import Episode, Title
-from .core import UTC, Channel, Programme, Source, catchup_url, http_url, replayable
+from .core import UTC, Channel, Programme, Source, catchup_seek_step, catchup_url, http_url, replayable
 from .demo import create_demo
 from .guide import GuideStore
 from .settings import save_source
 from .library_ui import LibraryWidget
 from .multiview import MultiviewWidget
 from .artwork import ArtworkCache, placeholder, thumbnail, visible_rows
-from .video import VideoWidget
+from .video import TimelineSlider, VideoWidget
 from .playback import StreamPlayer
 from .watch_history import PlaybackSession, WatchHistory, WatchItem, format_position
 from .watch_history_ui import WatchHistoryWidget
@@ -80,6 +81,30 @@ def label(text, name=""):
     widget.setObjectName(name)
     widget.setTextFormat(Qt.TextFormat.PlainText)
     return widget
+
+
+@dataclass(frozen=True)
+class CatchupPlayback:
+    channel: Channel
+    programme: Programme
+    source: Source
+
+    @property
+    def seek_step(self):
+        return catchup_seek_step(self.channel)
+
+    @property
+    def duration_ms(self):
+        return int((self.programme.end - self.programme.start).total_seconds() * 1000)
+
+    def start_at(self, position_ms):
+        position_ms = max(0, min(position_ms, self.duration_ms - 1))
+        start = self.programme.start + timedelta(milliseconds=position_ms)
+        step = self.seek_step
+        if step:
+            timestamp = int(start.timestamp())
+            start = datetime.fromtimestamp(timestamp - timestamp % step, UTC)
+        return start
 
 
 class WorkerSignals(QObject):
@@ -206,6 +231,8 @@ class MainWindow(QMainWindow):
         self.pool.setMaxThreadCount(3)
         self.jobs: set[Worker] = set()
         self.is_archive = False
+        self.catchup = None
+        self.catchup_offset_ms = 0
         self.decoded_frames = 0
         self.last_error = ""
         self.last_play_request = None
@@ -239,6 +266,7 @@ class MainWindow(QMainWindow):
         self.resume_timer.timeout.connect(self.apply_resume_position)
         self.player.positionChanged.connect(self.position_changed)
         self.player.durationChanged.connect(self.duration_changed)
+        self.player.seekableChanged.connect(self.refresh_timeline)
         self.player.mediaStatusChanged.connect(self.media_status_changed)
         self.player.playbackStateChanged.connect(self.playback_changed)
         self.player.stream_failed.connect(self.media_error)
@@ -387,9 +415,10 @@ class MainWindow(QMainWindow):
         self.pause = QPushButton("Play")
         self.pause.clicked.connect(self.toggle_pause)
         controls.addWidget(self.pause)
-        self.seek = QSlider(Qt.Orientation.Horizontal)
+        self.seek = TimelineSlider()
         self.seek.setEnabled(False)
-        self.seek.sliderReleased.connect(lambda: self.player.setPosition(self.seek.value()))
+        self.seek.sliderMoved.connect(self.show_seek_time)
+        self.seek.valueChanged.connect(self.seek_to)
         controls.addWidget(self.seek, 1)
         self.time_label = label("LIVE", "muted")
         controls.addWidget(self.time_label)
@@ -803,12 +832,21 @@ class MainWindow(QMainWindow):
         if programme.start <= now < programme.end:
             self.play_live()
             return
+        self.play_catchup(CatchupPlayback(self.selected_channel, programme, self.source))
+
+    def play_catchup(self, catchup, position_ms=0, autoplay=True):
+        programme = catchup.programme
+        start = catchup.start_at(position_ms)
         try:
-            url = catchup_url(self.selected_channel, programme, self.source, now)
+            url = catchup_url(catchup.channel, programme, catchup.source, datetime.now(UTC),
+                              start=max(start, programme.start) if position_ms else None)
         except ValueError as error:
+            self.update_timeline_position(self.player.position())
             self.set_status(str(error))
             return
-        self.play(url, f"↶  {programme.title} · {programme.start.astimezone():%a %d %b, %H:%M}", archive=True)
+        offset_ms = int((start - programme.start).total_seconds() * 1000)
+        self.play(url, f"↶  {programme.title} · {programme.start.astimezone():%a %d %b, %H:%M}",
+                  archive=True, catchup=catchup, catchup_offset_ms=offset_ms, autoplay=autoplay)
 
     def play_live(self):
         if self.selected_channel:
@@ -816,21 +854,38 @@ class MainWindow(QMainWindow):
                 self.switch_section("live")
             self.play(self.selected_channel.url, f"●  {self.selected_channel.name} · Live", archive=False)
 
-    def play(self, url, title, archive, kind=None, watch_item=None, resume_ms=0):
+    def play(self, url, title, archive, kind=None, watch_item=None, resume_ms=0, *,
+             catchup=None, catchup_offset_ms=0, autoplay=True):
         self.finish_watch_session()
+        self.player.stop()
         self.last_error = ""
         self.last_play_request = (url, title, archive, kind, watch_item)
         self.is_archive = archive
+        self.catchup, self.catchup_offset_ms = catchup, catchup_offset_ms
         self.playback_type = kind or ("replay" if archive else "live")
-        self.seek.setEnabled(archive)
-        self.player.stop()
-        self.player.setSource(QUrl(url))
+        media_url = QUrl(url)
+        if catchup and catchup.seek_step and self.player.source() == media_url:
+            # Two positions can share one provider timestamp. Reopen the stream
+            # even when Qt would otherwise treat the URL as unchanged.
+            self.player.setSource(QUrl())
+        self.player.setSource(media_url)
+        step = catchup.seek_step if catchup else 0
+        self.seek.setSingleStep(max(5, step) * 1000)
+        self.seek.setPageStep(max(60, step * 5) * 1000)
+        self.seek.setToolTip("Click or drag to choose a time. Xtream catch-up starts at the selected minute."
+                             if step == 60 else "Click or drag to choose a playback position.")
+        self.time_label.setToolTip("Local broadcast time · elapsed time in the programme" if catchup else "")
+        self.refresh_timeline()
         if watch_item and self.source:
             self.watch_session = PlaybackSession(self.source.key, watch_item, resume_ms,
                                                  duration_ms=self.player.duration())
         self.now_playing.setText(title)
-        self.set_status("Opening stream…")
-        self.player.play()
+        if autoplay:
+            self.set_status("Opening stream…")
+            self.player.play()
+        else:
+            self.pause.setText("Play")
+            self.set_status("Position set. Press Play to resume.")
 
     def toggle_pause(self):
         if self.active_section == "multiview":
@@ -841,7 +896,8 @@ class MainWindow(QMainWindow):
         if self.last_error and self.last_play_request:
             watch_item = self.last_play_request[-1]
             entry = self.find_watch_entry(watch_item) if watch_item else None
-            self.play(*self.last_play_request, resume_ms=entry.resume_ms if entry else 0)
+            self.play(*self.last_play_request, resume_ms=entry.resume_ms if entry else 0,
+                      catchup=self.catchup, catchup_offset_ms=self.catchup_offset_ms)
         elif self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
         elif not self.player.source().isEmpty():
@@ -856,10 +912,47 @@ class MainWindow(QMainWindow):
         elif state == QMediaPlayer.PlaybackState.PausedState:
             self.save_watch_progress()
 
+    def refresh_timeline(self):
+        provider_seek = self.catchup and self.catchup.seek_step
+        duration = self.catchup.duration_ms if provider_seek else self.player.duration()
+        with QSignalBlocker(self.seek):
+            self.seek.setRange(0, max(0, duration))
+        self.seek.setEnabled(bool(self.is_archive and duration > 0 and not self.last_error
+                                  and (provider_seek or self.player.isSeekable())))
+        self.update_timeline_position(self.player.position())
+
+    def update_timeline_position(self, position):
+        if self.seek.isSliderDown():
+            return
+        with QSignalBlocker(self.seek):
+            self.seek.setValue(position + self.catchup_offset_ms)
+        self.show_seek_time(self.seek.value())
+
+    def show_seek_time(self, position):
+        if not self.is_archive:
+            self.time_label.setText("LIVE")
+        elif self.catchup:
+            start = self.catchup.programme.start
+            if self.seek.isSliderDown() and self.catchup.seek_step:
+                target = max(start, self.catchup.start_at(position))
+                position = int((target - start).total_seconds() * 1000)
+            broadcast_time = start + timedelta(milliseconds=position)
+            self.time_label.setText(f"{broadcast_time.astimezone():%H:%M:%S} · {format_position(position)}")
+        else:
+            self.time_label.setText(f"{format_position(position)} / {format_position(self.seek.maximum())}")
+
+    def seek_to(self, position):
+        if not self.seek.isEnabled() or self.last_error:
+            return
+        if self.catchup and self.catchup.seek_step:
+            autoplay = (self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+                        or self.player.mediaStatus() == QMediaPlayer.MediaStatus.EndOfMedia)
+            self.play_catchup(self.catchup, position, autoplay)
+        elif self.player.isSeekable():
+            self.player.setPosition(position)
+
     def position_changed(self, value):
-        if not self.seek.isSliderDown():
-            self.seek.setValue(value)
-        self.time_label.setText(format_position(value) if self.is_archive else "LIVE")
+        self.update_timeline_position(value)
         session = self.watch_session
         if session and session.resume_ms:
             # FFmpeg can report a duration and seekability while it is still
@@ -875,7 +968,7 @@ class MainWindow(QMainWindow):
                 self.save_watch_progress()
 
     def duration_changed(self, duration):
-        self.seek.setRange(0, max(1, duration))
+        self.refresh_timeline()
         if self.watch_session and duration > 0:
             self.watch_session.duration_ms = duration
 
@@ -926,8 +1019,12 @@ class MainWindow(QMainWindow):
         self.finish_watch_session()
         self.history_request += 1
         self.last_play_request = None
+        self.is_archive = False
+        self.catchup, self.catchup_offset_ms = None, 0
+        self.time_label.setToolTip("")
         self.player.stop()
         self.player.setSource(QUrl())
+        self.refresh_timeline()
 
     def frame_decoded(self, frame):
         if frame.isValid():
@@ -937,6 +1034,7 @@ class MainWindow(QMainWindow):
         self.finish_watch_session()
         self.last_error = "This stream could not load or stopped responding. Click Retry or choose another channel. The provider may limit active connections."
         self.pause.setText("Retry")
+        self.refresh_timeline()
         self.set_status(self.last_error)
 
     def toggle_fullscreen(self):
@@ -1038,9 +1136,6 @@ class MainWindow(QMainWindow):
             self.mode_badge.setText("3 DAYS OF CATCH-UP")
             self.heading.setText(self.selected_channel.name if self.selected_channel else "Make time for good television.")
             self.now_playing.setText("Choose a channel to watch.")
-            self.is_archive = False
-            self.seek.setEnabled(False)
-            self.time_label.setText("LIVE")
         elif section == "multiview":
             self.pages.setCurrentWidget(self.multiview)
             self.heading.setText("Multiview")

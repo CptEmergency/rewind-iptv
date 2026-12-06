@@ -224,7 +224,7 @@ class PlayerIntegrationTests(unittest.TestCase):
         QTest.mouseClick(w.pause, Qt.MouseButton.LeftButton)
         self.assertEqual(w.player.playbackState(), QMediaPlayer.PlaybackState.PausedState)
         QTest.mouseClick(w.pause, Qt.MouseButton.LeftButton)
-        w.player.setPosition(5000)
+        QTest.mouseClick(w.seek, Qt.MouseButton.LeftButton, pos=w.seek.rect().center())
         self.wait(lambda: w.player.position() >= 4500)
         w.volume.setValue(25)
         self.assertAlmostEqual(w.audio.volume(), .25, places=2)
@@ -489,6 +489,52 @@ class PlayerIntegrationTests(unittest.TestCase):
         self.assertIn("Provider archive history", w.programmes.item(0).text())
         w.forget_source()
         self.assertFalse(saved.exists())
+
+    def test_catchup_timeline_previews_and_reopens_the_archive_at_the_selected_time(self):
+        fixture = FakeProvider(self.path)
+        self.addCleanup(fixture.close)
+        fixture.archive_start = fixture.archive_start.replace(second=0)
+        w = self.window
+        w.load_source(fixture.source)
+        self.wait(lambda: bool(w.channels) and not w.jobs)
+        w.set_day(fixture.archive_start.astimezone().date())
+        w.programmes.setCurrentRow(0)
+        w.watch.click()
+        self.wait(lambda: w.decoded_frames > 8 and w.player.position() > 300)
+        self.assertEqual(w.seek.maximum(), 3600000)
+        self.assertTrue(w.seek.isEnabled())
+
+        # This provider serves a linear MPEG-TS response. No second archive
+        # request should be made until the user commits the scrub position.
+        initial_source = w.player.source()
+        center = w.seek.rect().center()
+        QTest.mousePress(w.seek, Qt.MouseButton.LeftButton, pos=center)
+        target = QPoint(w.seek.width() * 2 // 3, center.y())
+        QTest.mouseMove(w.seek, target)
+        minutes = w.seek.sliderPosition() // 60000
+        self.assertGreater(minutes, 30)
+        shifted = fixture.archive_start + timedelta(minutes=minutes)
+        self.assertEqual(w.time_label.text(), f"{shifted.astimezone():%H:%M:%S} · {minutes}:00")
+        self.assertEqual(w.player.source(), initial_source)
+
+        frames = w.decoded_frames
+        QTest.mouseRelease(w.seek, Qt.MouseButton.LeftButton, pos=target)
+        expected = f"/timeshift/demo/secret/{60 - minutes}/{shifted:%Y-%m-%d:%H-%M}/10.ts"
+        self.wait(lambda: expected in fixture.paths and w.decoded_frames > frames + 6)
+        self.assertGreaterEqual(w.seek.value(), minutes * 60000)
+        self.assertLess(w.seek.value(), (minutes + 1) * 60000)
+        self.assertEqual(w.seek.maximum(), 3600000)
+
+        w.pause.click()
+        QTest.keyClick(w.seek, Qt.Key.Key_Home)
+        self.assertEqual(w.player.source(), initial_source)
+        self.assertEqual(w.seek.value(), 0)
+        self.assertNotEqual(w.player.playbackState(), QMediaPlayer.PlaybackState.PlayingState)
+        w.pause.click()
+        frames = w.decoded_frames
+        self.wait(lambda: w.decoded_frames > frames + 6 and w.player.position() > 0)
+        self.assertLess(w.seek.value(), 60000)
+        self.assertEqual(w.last_error, "")
 
     def test_connect_dialog_loads_m3u_channels_over_http(self):
         fixture = FakeProvider(self.path)

@@ -2,7 +2,53 @@
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QPushButton, QSlider, QStyle, QStyleOptionSlider
+
+
+class TimelineSlider(QSlider):
+    def __init__(self):
+        super().__init__(Qt.Orientation.Horizontal)
+        self.setTracking(False)
+        self.setAccessibleName("Playback position")
+        self.drag_offset = 0
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mousePressEvent(event)
+            return
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        handle = self.style().subControlRect(QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderHandle, self)
+        point = event.position().toPoint()
+        self.drag_offset = point.x() - handle.x() if handle.contains(point) else handle.width() // 2
+        self.setSliderDown(True)
+        self.move_thumb(point.x())
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self.isSliderDown():
+            self.move_thumb(event.position().toPoint().x())
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.isSliderDown():
+            self.move_thumb(event.position().toPoint().x())
+            self.setSliderDown(False)
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def move_thumb(self, x):
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        style = self.style()
+        control = QStyle.ComplexControl.CC_Slider
+        groove = style.subControlRect(control, option, QStyle.SubControl.SC_SliderGroove, self)
+        handle = style.subControlRect(control, option, QStyle.SubControl.SC_SliderHandle, self)
+        self.setSliderPosition(QStyle.sliderValueFromPosition(
+            self.minimum(), self.maximum(), x - groove.x() - self.drag_offset,
+            max(1, groove.width() - handle.width()), option.upsideDown))
 
 
 class VideoWidget(QVideoWidget):

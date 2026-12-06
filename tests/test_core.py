@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from rewind.core import UTC, Channel, Programme, Source, catchup_url, parse_m3u, replayable
+from rewind.core import UTC, Channel, Programme, Source, catchup_seek_step, catchup_url, parse_m3u, replayable
 from rewind.guide import GuideStore, read_xmltv, xmltv_date
 
 
@@ -46,6 +46,28 @@ class CatchupTests(unittest.TestCase):
         self.source.password = "p a#ss"
         url = catchup_url(self.channel, self.programme(72), self.source, self.now)
         self.assertIn("/user%2Fname/p%20a%23ss/60/2026-11-19:07-00/", url)
+
+    def test_shifted_xtream_request_keeps_the_programme_end(self):
+        self.source.timezone = "America/New_York"
+        programme = self.programme(48)
+        start = programme.start + timedelta(minutes=23)
+        self.assertIn("/timeshift/user/pass/37/2026-11-20:07-23/1.ts",
+                      catchup_url(self.channel, programme, self.source, self.now, start=start))
+        self.assertEqual(catchup_seek_step(self.channel), 60)
+        for outside in (programme.start - timedelta(seconds=1), programme.end):
+            with self.assertRaises(ValueError):
+                catchup_url(self.channel, programme, self.source, self.now, start=outside)
+
+    def test_shifted_m3u_request_uses_seconds_and_original_end(self):
+        programme = self.programme(48)
+        start = programme.start + timedelta(seconds=75)
+        self.channel.mode = "append"
+        self.channel.template = "?utc={utc}&duration={duration}&utcend={utcend}"
+        self.assertEqual(catchup_seek_step(self.channel), 1)
+        self.assertTrue(catchup_url(self.channel, programme, self.source, self.now, start=start).endswith(
+            f"?utc={int(start.timestamp())}&duration=3525&utcend={int(programme.end.timestamp())}"))
+        self.channel.template = "?archive=recording"
+        self.assertEqual(catchup_seek_step(self.channel), 0)
 
     def test_in_progress_request_is_clamped_to_now(self):
         url = catchup_url(self.channel, self.programme(.25), self.source, self.now)

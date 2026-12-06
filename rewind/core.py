@@ -157,13 +157,27 @@ def provider_zone(name: str):
         return UTC
 
 
-def catchup_url(channel: Channel, programme: Programme, source: Source, now: datetime) -> str:
+def catchup_seek_step(channel: Channel) -> int:
+    """Return the archive request granularity in seconds, or zero for native seeking."""
+    if channel.demo:
+        return 0
+    if channel.mode in {"xtream", "xc"}:
+        return 60
+    if channel.mode == "flussonic" or any(token in channel.template for token in ("{utc}", "{start}", "{offset}")):
+        return 1
+    return 0
+
+
+def catchup_url(channel: Channel, programme: Programme, source: Source, now: datetime, *, start: datetime | None = None) -> str:
     if not replayable(channel, programme, now, source.default_days):
         raise ValueError("This programme is outside the channel's available catch-up window.")
     if channel.demo:
         return channel.url
-    start = programme.start
     end = min(programme.end, now)
+    if start is None:
+        start = programme.start
+    elif not programme.start <= start < end:
+        raise ValueError("Choose a time inside the available programme.")
     duration = max(1, math.ceil((end - start).total_seconds()))
     if channel.mode in {"xtream", "xc"}:
         server, username, password, stream_id = source.address.rstrip("/"), source.username, source.password, channel.stream_id

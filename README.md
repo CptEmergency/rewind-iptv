@@ -12,16 +12,16 @@ accounts are included.
 - **Windows 10/11, 64-bit Intel or AMD.** Double-click the setup file and follow
   the prompts. Setup downloads about 130 MB of verified playback libraries and
   creates Desktop and Start menu shortcuts.
-  [Windows setup EXE](downloads/Rewind-IPTV-0.6.4-Setup.exe?raw=true)
+  [Windows setup EXE](downloads/Rewind-IPTV-0.6.5-Setup.exe?raw=true)
 - **Linux Mint 21+, Ubuntu 22.04+ and Debian 12+, 64-bit Intel or AMD.**
   Open the package in your graphical installer, then look for **Rewind IPTV
   (System)** in Applications. On first launch, Rewind downloads its playback
-  libraries if needed. [Linux DEB](downloads/rewind-iptv_0.6.4_amd64.deb?raw=true)
+  libraries if needed. [Linux DEB](downloads/rewind-iptv_0.6.5_amd64.deb?raw=true)
 
 ZIP downloads are also available. On Windows, extract the ZIP and double-click
 **Install Rewind.cmd**. On Linux, extract the ZIP and run `bash install.sh` in
 the extracted folder. [Windows ZIP](downloads/Rewind-IPTV-Windows-Setup.zip?raw=true) ·
-[Linux ZIP](downloads/rewind-iptv-0.6.4-linux.zip?raw=true)
+[Linux ZIP](downloads/rewind-iptv-0.6.5-linux.zip?raw=true)
 
 These builds include saved login, video-only full screen, catch-up, movies,
 series, provider artwork and multiview. Close the app before an update; saved
@@ -83,7 +83,7 @@ Open **Rewind IPTV (System)** from Applications after installing. It uses the
 same data folder as the ZIP installation and reuses its playback libraries if
 available. The separate menu name lets you identify the package-managed copy.
 
-The terminal equivalent is `sudo apt install ./rewind-iptv_0.6.4_amd64.deb`.
+The terminal equivalent is `sudo apt install ./rewind-iptv_0.6.5_amd64.deb`.
 To rebuild the package locally, run `python3 build-installers.py linux` with
 `dpkg-deb` available.
 
@@ -220,6 +220,11 @@ provider archive depths are respected: a channel declaring one day will still
 have a one-day playback window. The default for a catch-up enabled channel whose
 provider omits its archive depth is three days, configurable up to 14 days when
 connecting a source. A channel without catch-up support stays live only.
+
+Click the playback bar or drag its handle to jump within a replay. The readout
+shows the local broadcast time and the elapsed time in the programme as you
+drag. On release, Rewind requests the selected part of the provider archive.
+Xtream archive requests start at the beginning of the selected minute.
 
 Playback requests recordings from your provider. The app cannot manufacture
 missing recordings or extend a provider's retention. XMLTV feeds often omit old
