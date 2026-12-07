@@ -7,6 +7,8 @@ if [[ ! -f "$rewind_app_dir/launch.sh" ]]; then
 fi
 python3 - "$rewind_app_dir" "$@" <<'PY'
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -17,6 +19,7 @@ parser = argparse.ArgumentParser(description="Create Rewind IPTV shortcuts")
 parser.add_argument("root", type=Path)
 parser.add_argument("--desktop", action="store_true", help="Also create a shortcut on the Desktop")
 parser.add_argument("--desktop-dir", type=Path, help="Override the Desktop directory")
+parser.add_argument("--managed", action="store_true", help="Add and record the installed app's uninstall shortcut")
 args = parser.parse_args()
 root = args.root
 
@@ -63,6 +66,23 @@ for path in paths:
     path.write_text(content, encoding="utf-8")
     path.chmod(0o755)
     print("Created:", path)
+if args.managed:
+    uninstall_shortcut = menu_shortcut.with_name("rewind-iptv-uninstall.desktop")
+    uninstall_shortcut.write_text("\n".join([
+        "[Desktop Entry]", "Type=Application", "Name=Uninstall Rewind IPTV",
+        "Exec=/usr/bin/python3 " + exec_argument(str(root / "Uninstall Rewind")),
+        "Icon=edit-delete", "Terminal=false", "Categories=AudioVideo;Video;", "",
+    ]), encoding="utf-8")
+    records = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths + [uninstall_shortcut]}
+    record_file = root / ".rewind-shortcuts.json"
+    # Preserve the locations of shortcuts written by older updates, so removal
+    # can still find them if the Desktop directory has moved.
+    if record_file.is_file():
+        previous = json.loads(record_file.read_text(encoding="utf-8"))
+        records = previous | records
+    pending = record_file.with_suffix(".new")
+    pending.write_text(json.dumps(records), encoding="utf-8")
+    pending.replace(record_file)
 
 # Desktop trust metadata is supported by some file managers. Others ask the
 # user to choose Allow Launching, or allow launching only from the app menu.

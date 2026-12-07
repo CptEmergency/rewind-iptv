@@ -10,18 +10,18 @@ accounts are included.
 ## Downloads
 
 - **Windows 10/11, 64-bit Intel or AMD.** Double-click the setup file and follow
-  the prompts. Setup downloads about 130 MB of verified playback libraries and
-  creates Desktop and Start menu shortcuts.
-  [Windows setup EXE](downloads/Rewind-IPTV-0.6.5-Setup.exe?raw=true)
+  the prompts to choose an installation folder. Setup downloads about 130 MB
+  of verified playback libraries and creates Desktop and Start menu shortcuts.
+  [Windows setup EXE](downloads/Rewind-IPTV-0.6.6-Setup.exe)
 - **Linux Mint 21+, Ubuntu 22.04+ and Debian 12+, 64-bit Intel or AMD.**
-  Open the package in your graphical installer, then look for **Rewind IPTV
-  (System)** in Applications. On first launch, Rewind downloads its playback
-  libraries if needed. [Linux DEB](downloads/rewind-iptv_0.6.5_amd64.deb?raw=true)
+  Use the Linux setup to choose a folder or open the DEB to install through
+  your package manager. [Linux setup](downloads/Rewind-IPTV-0.6.6-Linux-Setup.run) ·
+  [Linux DEB](downloads/rewind-iptv_0.6.6_amd64.deb)
 
 ZIP downloads are also available. On Windows, extract the ZIP and double-click
 **Install Rewind.cmd**. On Linux, extract the ZIP and run `bash install.sh` in
 the extracted folder. [Windows ZIP](downloads/Rewind-IPTV-Windows-Setup.zip?raw=true) ·
-[Linux ZIP](downloads/rewind-iptv-0.6.5-linux.zip?raw=true)
+[Linux ZIP](downloads/rewind-iptv-0.6.6-linux.zip)
 
 These builds include saved login, video-only full screen, catch-up, movies,
 series, provider artwork and multiview. Close the app before an update; saved
@@ -38,7 +38,10 @@ Keep the extracted `rewind` and `assets` folders beside the installer.
 
 Use the **Setup.exe** above for a guided installation. Close the app before an
 update and run the new setup. Setup uses your Windows account without requiring
-administrator access.
+administrator access. The setup remembers your chosen folder for updates. To
+remove the app, use **Settings → Apps → Rewind IPTV → Uninstall** or open
+**Uninstall Rewind.exe** from its install folder. Your saved login and watch
+history are kept.
 
 If you used GitHub's **Code -> Download ZIP**, extract the entire archive and
 run **Install Rewind.cmd** in the extracted repository folder. It downloads and
@@ -75,7 +78,22 @@ python3 build-installers.py windows --bundle Rewind-IPTV-Windows-Setup.zip
 
 ## Start on Linux
 
-### Graphical package installation
+### Choose an installation folder
+
+With Zenity installed, open a terminal in the directory where you saved the
+installer and run:
+
+```sh
+bash Rewind-IPTV-0.6.6-Linux-Setup.run
+```
+
+Use the default location or browse for a folder. Setup shows the final path
+before copying anything. Open **Rewind IPTV** in Applications after setup.
+To remove it, choose **Uninstall Rewind IPTV** in Applications. Your saved login
+and watch history are kept. To rebuild this installer, run
+`python3 build-installers.py linux-setup`.
+
+### System package installation
 
 Double-click the `.deb` and choose **Install Package**. If your file manager
 opens an archive preview, choose **Open with** and select your package installer.
@@ -83,7 +101,8 @@ Open **Rewind IPTV (System)** from Applications after installing. It uses the
 same data folder as the ZIP installation and reuses its playback libraries if
 available. The separate menu name lets you identify the package-managed copy.
 
-The terminal equivalent is `sudo apt install ./rewind-iptv_0.6.5_amd64.deb`.
+The terminal equivalent is `sudo apt install ./rewind-iptv_0.6.6_amd64.deb`.
+Use your package manager to remove this installation.
 To rebuild the package locally, run `python3 build-installers.py linux` with
 `dpkg-deb` available.
 
@@ -122,10 +141,8 @@ Advanced options: `bash install.sh --no-desktop` creates only the folder/menu
 entries, and `--desktop-dir /path/to/Desktop` chooses a custom Desktop location.
 `--prefix /absolute/install/path` changes the permanent installation directory.
 
-To uninstall, remove `~/.local/opt/rewind-iptv`, the Desktop shortcut, and
-`~/.local/share/applications/rewind-iptv.desktop` (or the Applications entry under
-your custom `$XDG_DATA_HOME`). Saved account settings and guide history remain
-in the data directory unless you choose to delete them separately.
+Use **Uninstall Rewind IPTV** from Applications to remove a copy installed with
+`install.sh`. Saved account settings and guide history stay in the data directory.
 
 ### Run from the extracted folder
 

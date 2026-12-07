@@ -1,5 +1,6 @@
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,35 @@ class InstallationTests(unittest.TestCase):
                 install(self.source, self.prefix, self.desktop)
         self.assertEqual((self.prefix / "current").resolve(), previous)
         self.assertEqual(list((self.prefix / "releases").iterdir()), [previous])
+
+    def test_uninstall_custom_folder_preserves_settings_and_unrelated_files(self):
+        settings = self.data / "rewind-iptv/watch-history.sqlite3"
+        settings.parent.mkdir(parents=True)
+        settings.write_bytes(b"saved watch history")
+        install(self.source, self.prefix, self.desktop)
+        menu = self.data / "applications/rewind-iptv.desktop"
+        uninstaller = menu.with_name("rewind-iptv-uninstall.desktop")
+        self.assertIn(str(self.prefix / "Uninstall Rewind"), uninstaller.read_text())
+        unrelated = self.prefix / "my notes.txt"
+        unrelated.write_text("keep this")
+        desktop = self.desktop / "Rewind IPTV.desktop"
+        desktop.write_text("replacement shortcut from another installation")
+
+        runpy.run_path(str(self.prefix / "Uninstall Rewind"))["uninstall"](self.prefix)
+
+        self.assertEqual(list(self.prefix.iterdir()), [unrelated])
+        self.assertFalse(menu.exists())
+        self.assertFalse(uninstaller.exists())
+        self.assertTrue(desktop.exists())
+        self.assertEqual(settings.read_bytes(), b"saved watch history")
+
+    def test_install_does_not_claim_an_unrelated_folder(self):
+        self.prefix.mkdir()
+        user_file = self.prefix / "notes.txt"
+        user_file.write_text("keep this")
+        with self.assertRaisesRegex(ValueError, "Choose an empty folder"):
+            install(self.source, self.prefix, self.desktop)
+        self.assertEqual(list(self.prefix.iterdir()), [user_file])
 
     def test_failed_shortcut_setup_restores_previous_release(self):
         previous = install(self.source, self.prefix, self.desktop)

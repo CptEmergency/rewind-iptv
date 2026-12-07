@@ -117,7 +117,16 @@ class WindowsInstallationTests(unittest.TestCase):
         with self.assertRaises(OSError):
             install(self.root, self.prefix)
         self.assertFalse((self.prefix / "current.txt").exists())
-        self.assertEqual(list((self.prefix / "releases").iterdir()), [])
+        self.assertFalse((self.prefix / "releases").exists())
+        self.assertFalse((self.prefix / "Start Rewind.vbs").exists())
+
+    def test_install_rejects_a_folder_with_unrelated_files(self):
+        self.prefix.mkdir(parents=True)
+        user_file = self.prefix / "notes.txt"
+        user_file.write_text("keep this")
+        with self.assertRaisesRegex(ValueError, "Choose an empty folder"):
+            install(self.root, self.prefix)
+        self.assertEqual(list(self.prefix.iterdir()), [user_file])
 
     def test_missing_runtime_and_install_inside_download_are_rejected(self):
         with self.assertRaises(ValueError):

@@ -55,7 +55,7 @@ def runtime_setup_notice():
             try:
                 progress = subprocess.Popen(
                     [tool, "--progress", "--pulsate", "--no-cancel", "--title=Rewind IPTV", "--width=420",
-                     "--text=Setting up playback libraries. Rewind will open when the download is complete."],
+                     "--text=Setting up playback libraries. This may take a few minutes."],
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
             except OSError:

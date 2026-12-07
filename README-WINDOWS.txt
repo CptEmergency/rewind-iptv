@@ -1,4 +1,4 @@
-REWIND IPTV SOURCE — 0.6.5
+REWIND IPTV SOURCE — 0.6.6
 
 Windows 10/11, 64-bit Intel or AMD PC. ARM and 32-bit Windows are not targeted.
 The full Windows bundle includes Python, Qt and the FFmpeg playback libraries.
@@ -8,7 +8,7 @@ access is needed.
 The IANA timezone database is included for provider catch-up timezones.
 
 INSTALL FROM SETUP.EXE
-Double-click Rewind-IPTV-0.6.5-Setup.exe and follow the installer prompts.
+Double-click Rewind-IPTV-0.6.6-Setup.exe and choose an installation folder.
 Setup downloads the playback libraries and creates Desktop and Start menu
 shortcuts. Close a previous Rewind window before running setup.
 
@@ -23,7 +23,7 @@ extract the entire ZIP and run Install Rewind.cmd. Missing runtime libraries
 are downloaded from the pinned official package sources and verified before
 installation. This first setup needs internet access and downloads about 130 MB.
 
-The installer copies the app to %LOCALAPPDATA%\Programs\RewindIPTV.
+The default app folder is %LOCALAPPDATA%\Programs\RewindIPTV.
 You can delete the extracted download folder after installation succeeds.
 To try it without installation, double-click Start Rewind.vbs in the
 extracted folder. Start Rewind.cmd opens the same app with a console.
@@ -75,15 +75,16 @@ Settings, guide history and cached images are stored separately at:
 Remembered login details are local JSON, not encrypted; protection comes from
 your Windows user-folder permissions. Use Forget saved source to remove them.
 Your Linux login is not automatically transferred; enter it on Windows.
-Close Rewind before an update and run the new Install Rewind.cmd. Saved data
+Close Rewind before an update and run the new Setup.exe. Saved data
 and the shortcut location are retained. The previous installed release stays
 in the releases folder. No uninstall is needed before an update.
 
 UNINSTALL
-Close Rewind, remove its Desktop/Start menu shortcuts, and delete:
-  %LOCALAPPDATA%\Programs\RewindIPTV
-Delete %LOCALAPPDATA%\RewindIPTV separately only if you also want to remove
-your saved login, guide history and cached artwork.
+Close Rewind and open Settings > Apps > Rewind IPTV > Uninstall. You can also
+run Uninstall Rewind.exe from the installation folder. Saved login, guide
+history, watch history and cached artwork stay at %LOCALAPPDATA%\RewindIPTV\data.
+For an older install without an uninstaller, install this version in the same
+folder to add the Windows uninstall entry.
 
 BUILD AND VALIDATION
 This ZIP is assembled from the official Python Software Foundation Windows

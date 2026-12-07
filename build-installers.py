@@ -1,10 +1,11 @@
-"""Build the Linux DEB and the Windows single-file installer for Rewind IPTV."""
+"""Build the Linux and Windows installers for Rewind IPTV."""
 
 import argparse
 import hashlib
 import json
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -59,6 +60,15 @@ def build_deb(output):
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(package), str(output)], check=True)
 
 
+def build_linux_setup(output):
+    with output.open("wb") as setup:
+        setup.write((ROOT / "packaging/linux/setup.sh").read_bytes())
+        with tarfile.open(fileobj=setup, mode="w:gz") as payload:
+            for source in release_files(ROOT):
+                payload.add(source, arcname=source.relative_to(ROOT))
+    output.chmod(0o755)
+
+
 def unpack_windows_setup(bundle, folder):
     prefix = "rewind-iptv-windows-online/"
     with zipfile.ZipFile(bundle) as archive:
@@ -97,6 +107,8 @@ def main():
     platform = parser.add_subparsers(dest="platform", required=True)
     linux = platform.add_parser("linux", help="Build an amd64 .deb package")
     linux.add_argument("--output", type=Path, default=Path(f"rewind-iptv_{__version__}_amd64.deb"))
+    linux_setup = platform.add_parser("linux-setup", help="Build the graphical Linux .run installer")
+    linux_setup.add_argument("--output", type=Path, default=Path(f"Rewind-IPTV-{__version__}-Linux-Setup.run"))
     windows = platform.add_parser("windows", help="Build the Windows setup .exe")
     windows.add_argument("--bundle", type=Path, default=ROOT / "downloads/Rewind-IPTV-Windows-Setup.zip")
     windows.add_argument("--output", type=Path, default=Path(f"Rewind-IPTV-{__version__}-Setup.exe"))
@@ -106,6 +118,8 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     if args.platform == "linux":
         build_deb(output)
+    elif args.platform == "linux-setup":
+        build_linux_setup(output)
     else:
         build_exe(args.bundle, output, args.makensis)
     print(f"Built {output} ({output.stat().st_size:,} bytes)")

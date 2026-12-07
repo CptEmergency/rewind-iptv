@@ -17,8 +17,18 @@ def main():
         sys.stderr = open(os.devnull, "w")
     try:
         if "--install" in sys.argv[1:]:
+            import argparse
             from rewind.windows_install import install
-            install(root)
+
+            parser = argparse.ArgumentParser()
+            parser.add_argument("--install", action="store_true")
+            parser.add_argument("--install-dir", type=Path)
+            args = parser.parse_args()
+            try:
+                install(root, args.install_dir)
+            except (OSError, ValueError) as error:
+                print(f"Installation failed: {error}", file=sys.stderr)
+                return 1
             return 0
         from rewind.__main__ import main as player
         return player()

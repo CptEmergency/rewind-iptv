@@ -1,5 +1,7 @@
 # Downloads the pinned runtime into this extracted folder, then runs the
 # existing per-user installer. No global Python or administrator access needed.
+param([string]$InstallDirectory = '')
+
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
@@ -151,7 +153,9 @@ try {
         throw
     }
     if ($backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
-    & (Join-Path $runtime 'python.exe') (Join-Path $root 'windows-bootstrap.py') --install
+    $installArguments = @('--install')
+    if ($InstallDirectory) { $installArguments += @('--install-dir', $InstallDirectory) }
+    & (Join-Path $runtime 'python.exe') (Join-Path $root 'windows-bootstrap.py') @installArguments
     if ($LASTEXITCODE -ne 0) { throw 'The per-user installation did not complete. Check the message above.' }
     Write-Host ''
     Write-Host 'Installation complete. Open Rewind IPTV from your Desktop or Start menu.' -ForegroundColor Green
