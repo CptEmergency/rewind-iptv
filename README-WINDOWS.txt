@@ -1,4 +1,4 @@
-REWIND IPTV SOURCE — 0.6.6
+REWIND IPTV SOURCE — 0.6.7
 
 Windows 10/11, 64-bit Intel or AMD PC. ARM and 32-bit Windows are not targeted.
 The full Windows bundle includes Python, Qt and the FFmpeg playback libraries.
@@ -8,7 +8,7 @@ access is needed.
 The IANA timezone database is included for provider catch-up timezones.
 
 INSTALL FROM SETUP.EXE
-Double-click Rewind-IPTV-0.6.6-Setup.exe and choose an installation folder.
+Double-click Rewind-IPTV-0.6.7-Setup.exe and choose an installation folder.
 Setup downloads the playback libraries and creates Desktop and Start menu
 shortcuts. Close a previous Rewind window before running setup.
 

@@ -12,7 +12,7 @@ accounts are included.
 - **Windows 10/11, 64-bit Intel or AMD.** Double-click the setup file and follow
   the prompts to choose an installation folder. Setup downloads about 130 MB
   of verified playback libraries and creates Desktop and Start menu shortcuts.
-  [Windows setup EXE](downloads/Rewind-IPTV-0.6.6-Setup.exe)
+  [Windows setup EXE](downloads/Rewind-IPTV-0.6.7-Setup.exe)
 - **Linux Mint 21+, Ubuntu 22.04+ and Debian 12+, 64-bit Intel or AMD.**
   Use the Linux setup to choose a folder or open the DEB to install through
   your package manager. [Linux setup](downloads/Rewind-IPTV-0.6.6-Linux-Setup.run) ·
@@ -20,7 +20,7 @@ accounts are included.
 
 ZIP downloads are also available. On Windows, extract the ZIP and double-click
 **Install Rewind.cmd**. On Linux, extract the ZIP and run `bash install.sh` in
-the extracted folder. [Windows ZIP](downloads/Rewind-IPTV-Windows-Setup.zip?raw=true) ·
+the extracted folder. [Windows ZIP](downloads/Rewind-IPTV-Windows-Setup.zip) ·
 [Linux ZIP](downloads/rewind-iptv-0.6.6-linux.zip)
 
 These builds include saved login, video-only full screen, catch-up, movies,
